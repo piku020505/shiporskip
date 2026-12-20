@@ -224,6 +224,7 @@ footer a{color:var(--mute)}
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import { realism } from './vendor/realism.js';
 const $=s=>document.querySelector(s),fmt=n=>Math.round(n).toLocaleString('en-US'),pct=(x,d=1)=>(x*100).toFixed(d)+'%';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const A=D.a,V=D.v,P=A.primary;
@@ -291,7 +292,7 @@ R.setPixelRatio(Math.min(devicePixelRatio,2));R.toneMapping=THREE.ACESFilmicTone
 const scene=new THREE.Scene();const bg=new THREE.Color('#070b18');scene.background=bg;scene.fog=new THREE.FogExp2(bg,.028);
 const cam=new THREE.PerspectiveCamera(42,1,.1,300);
 scene.add(new THREE.HemisphereLight('#8fa6ff','#0a0f22',.9));
-const key=new THREE.DirectionalLight('#ffffff',1.6);key.position.set(5,12,8);scene.add(key);
+const key=new THREE.DirectionalLight('#ffffff',1.6);key.position.set(5,12,8);scene.add(key);realism(R,scene,key,{shadowSize:22,env:.4,desat:.3});
 const glow=(c,o=1)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o});
 const COL={c:new THREE.Color('#4fd1ff'),t:new THREE.Color('#b493ff'),ok:new THREE.Color('#46e0a0'),w:new THREE.Color('#ffb547'),b:new THREE.Color('#ff5d6c')};
 // floor grid
