@@ -1,97 +1,423 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ShipOrSkip · is this A/B test safe to ship?</title>
-<meta name="description" content="Interactive A/B test readout: SRM check, CUPED, guardrails, segments with FDR, a peeking simulator and a sample-size calculator.">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShipOrSkip · the readout of a pricing test that almost fooled everyone</title>
+<meta name="description" content="A 514,919-visitor pricing experiment, read the careful way: a broken Android build, a real revenue win, two guardrails at risk, and a Tier-3 city problem.">
+<meta property="og:title" content="ShipOrSkip · should the Annual plan be the default?">
+<meta property="og:description" content="+6.6% revenue per visitor, a sample-ratio alarm, two guardrails at risk. Ship, skip, or ship with conditions?">
 <meta property="og:image" content="https://raw.githubusercontent.com/piku020505/piku020505/main/assets/02-shiporskip.jpg">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Inter+Tight:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0b0f0c;--panel:#111814;--line:#1f2b24;--ink:#d8f3e3;--mute:#7c9387;--g:#3ef08b;--y:#ffcf3f;--r:#ff5d5d}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "JetBrains Mono",monospace}
-.wrap{max-width:1060px;margin:0 auto;padding:36px 20px 80px}
-h1,h2{font-family:"Space Grotesk",sans-serif}h1{font-size:clamp(32px,5vw,54px);line-height:1.05;margin:8px 0 14px}h2{font-size:24px;margin:0 0 4px}
-.prompt{color:var(--g)}.mute{color:var(--mute)}.y{color:var(--y)}.r{color:var(--r)}.g{color:var(--g)}
-.top{display:grid;grid-template-columns:1.4fr 1fr;gap:24px;align-items:center}@media(max-width:800px){.top,.two{grid-template-columns:1fr!important}}
-.stamp{border:4px solid var(--y);color:var(--y);padding:18px;transform:rotate(-3deg);text-align:center;font:800 26px "Space Grotesk";letter-spacing:.04em;border-radius:6px}
-.stamp small{display:block;font:400 13px "JetBrains Mono";color:var(--ink);margin-top:8px;letter-spacing:0}
-.note{border:1px dashed var(--line);padding:10px 14px;color:var(--mute);font-size:13px;margin-top:16px}
-.btns a{display:inline-block;margin:16px 10px 0 0;padding:8px 14px;border:1px solid var(--g);color:var(--g);text-decoration:none;border-radius:4px}.btns a:first-child{background:var(--g);color:#05140b;font-weight:800}
-section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:24px;margin:22px 0}
-.step{color:var(--g);font-size:12px;letter-spacing:.12em}
-.tog{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}.tog button{background:transparent;border:1px solid var(--line);color:var(--mute);padding:6px 12px;font:600 13px "JetBrains Mono";border-radius:4px;cursor:pointer}.tog button.on{border-color:var(--g);color:var(--g)}
-.split{display:flex;height:34px;border-radius:4px;overflow:hidden;margin:10px 0}.split div{display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#05140b;transition:.4s}
-.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.kv div{border:1px solid var(--line);padding:10px;border-radius:6px}.kv b{display:block;font-size:20px}
-table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mute);font-weight:400}
-tr.hl td{background:#2a1414}
-.pill{padding:2px 8px;border-radius:3px;font-size:12px;font-weight:800}.pass{background:#123d25;color:var(--g)}.risk{background:#3d3112;color:var(--y)}
-svg text{font-family:"JetBrains Mono";font-size:12px;fill:var(--ink)}
-label{display:block;color:var(--mute);font-size:13px;margin-top:12px}input[type=range]{width:100%;accent-color:var(--g)}input[type=number]{background:#0b0f0c;border:1px solid var(--line);color:var(--ink);padding:6px 8px;font:600 14px "JetBrains Mono";width:100%;border-radius:4px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
-.out{font:800 46px "Space Grotesk";color:var(--g);line-height:1.1}
-button.run{background:var(--g);color:#05140b;border:0;padding:9px 16px;font:800 14px "JetBrains Mono";border-radius:4px;cursor:pointer;margin-top:14px}
-footer{color:var(--mute);font-size:12px;margin-top:30px}
-</style></head><body><div class="wrap">
-<div class="top"><div><div class="prompt">$ shiporskip analyze padho_pricing.csv</div>
-<h1>Is this test safe to ship? <span class="g">Run the checks yourself.</span></h1>
-<div class="mute" id="exp"></div>
-<div class="note">Data note: the experiment data is simulated by <code>case_study/generate_experiment.py</code>, with known ground truth (a planted Android logging bug, a revenue lift, a Tier-3 conversion drop), so the engine can be checked against the truth.</div>
-<div class="btns"><a href="https://github.com/piku020505/shiporskip">View the code</a><a href="https://github.com/piku020505/shiporskip#readme">Read the README</a></div></div>
-<div class="stamp" id="stamp"></div></div>
+:root{--bg:#070b18;--ink:#e8ecff;--mute:#8d96bd;--line:rgba(140,160,255,.18);--c:#4fd1ff;--t:#b493ff;--ok:#46e0a0;--warn:#ffb547;--bad:#ff5d6c;--card:rgba(12,18,40,.78)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.6 'Inter Tight',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#scene{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;display:block}
+.scan{position:fixed;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px);mix-blend-mode:screen}
+.vign{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 40% 50%,transparent 45%,rgba(3,5,12,.75))}
+.mono{font-family:'IBM Plex Mono',monospace}
+header{position:fixed;top:0;left:0;right:0;z-index:30;display:flex;justify-content:space-between;align-items:center;padding:16px 28px;font:500 12.5px 'IBM Plex Mono',monospace;letter-spacing:.04em}
+header a{color:var(--ink);text-decoration:none}
+header .logo{display:flex;align-items:center;gap:10px;font-family:Unbounded;font-weight:700;letter-spacing:0;font-size:14px}
+header .logo i{width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,var(--c),var(--t));box-shadow:0 0 14px var(--c)}
+header nav{display:flex;gap:18px}
+header nav a{color:var(--mute)}
+header nav a:hover{color:var(--ink)}
 
-<section><div class="step">CHECK 01</div><h2>Sample ratio mismatch</h2><div class="mute">A 50/50 test should split 50/50. Toggle to see what one buggy Android build did.</div>
-<div class="tog" id="srmTog"></div><div class="split" id="split"></div><div class="kv" id="srmKv"></div>
-<table id="drill" style="margin-top:16px"></table></section>
+/* gate checklist */
+#gates{position:fixed;left:28px;top:50%;transform:translateY(-50%);z-index:20;font:500 12px 'IBM Plex Mono',monospace;color:var(--mute);width:210px}
+#gates .h{letter-spacing:.14em;text-transform:uppercase;font-size:10.5px;margin-bottom:12px;color:#6c76a3}
+body.athero #gates{opacity:0;pointer-events:none}
+#gates{transition:opacity .5s}
+#gates a{display:flex;align-items:center;gap:10px;padding:7px 0;color:inherit;text-decoration:none;transition:.3s}
+#gates a .b{width:16px;height:16px;border-radius:4px;border:1.5px solid #3b4573;display:grid;place-items:center;font-size:10px;transition:.3s}
+#gates a.on{color:var(--ink)}
+#gates a.on .b{border-color:var(--c);box-shadow:0 0 10px rgba(79,209,255,.5)}
+#gates a.done .b{background:var(--ok);border-color:var(--ok);color:#06231a}
+#gates a.warn .b{background:var(--warn);border-color:var(--warn);color:#2a1a00}
+#gates a.bad .b{background:var(--bad);border-color:var(--bad);color:#2a0007}
 
-<section><div class="step">CHECK 02</div><h2>Every metric, with its confidence interval</h2><div class="mute">Relative lift vs control. A bar that crosses the zero line is not a clear result.</div><div id="forest"></div></section>
+main{position:relative;z-index:10}
+section{min-height:100vh;display:flex;align-items:center;justify-content:flex-end;padding:100px 5vw 80px}
+.card{width:min(480px,100%);background:var(--card);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 0 0 1px rgba(79,209,255,.05),0 40px 80px -40px rgba(0,0,0,.9);overflow:hidden;opacity:0;transform:translateX(40px);transition:opacity .8s,transform .8s cubic-bezier(.2,.8,.2,1)}
+section.in .card{opacity:1;transform:none}
+.card .bar{display:flex;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line);font:500 11px 'IBM Plex Mono',monospace;color:var(--mute);letter-spacing:.06em;text-transform:uppercase}
+.card .bar .st{display:flex;gap:6px;align-items:center}
+.card .bar .st:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.card .body{padding:24px 24px 22px}
+h1,h2{font-family:Unbounded,sans-serif;font-weight:700;line-height:1.08;margin:0 0 14px;letter-spacing:-.01em}
+h2{font-size:clamp(24px,2.5vw,32px)}
+p{margin:0 0 12px;color:#c3c9e8}
+.small{font-size:12.5px;color:var(--mute)}
+.hl-c{color:var(--c)}.hl-t{color:var(--t)}.hl-ok{color:var(--ok)}.hl-w{color:var(--warn)}.hl-b{color:var(--bad)}
+button.act{font:600 13px 'IBM Plex Mono',monospace;color:#04121a;background:var(--c);border:none;border-radius:10px;padding:11px 16px;cursor:pointer;box-shadow:0 0 22px rgba(79,209,255,.35);transition:.2s;margin:6px 0 10px}
+button.act:hover{transform:translateY(-1px)}
+button.act[disabled]{background:#24304f;color:var(--mute);box-shadow:none;cursor:default}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.kv div{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(255,255,255,.02)}
+.kv b{display:block;font:700 24px/1.1 Unbounded;margin-bottom:4px}
+.kv span{font-size:12px;color:var(--mute)}
+.tbl{width:100%;border-collapse:collapse;font:12.5px 'IBM Plex Mono',monospace;margin:8px 0}
+.tbl td{padding:7px 4px;border-bottom:1px solid var(--line)}
+.tbl td:last-child{text-align:right}
+.tbl tr.x td{color:var(--bad)}
+.tbl tr.gone td{text-decoration:line-through;opacity:.45}
+.seg{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.seg button{font:500 12.5px 'IBM Plex Mono',monospace;background:transparent;border:1px solid #3b4573;color:var(--ink);border-radius:999px;padding:7px 12px;cursor:pointer}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.range{margin:12px 0}
+.range input{width:100%;accent-color:var(--t)}
+.range .l{display:flex;justify-content:space-between;font:12px 'IBM Plex Mono',monospace;color:var(--mute)}
 
-<section><div class="step">CHECK 03</div><h2>Guardrails</h2><div class="mute">Things the test must not break.</div><table id="guard"></table></section>
+/* hero */
+#hero{justify-content:flex-start;align-items:flex-end;padding-bottom:12vh}
+#hero .wrap{max-width:820px;margin-left:min(240px,14vw)}
+#hero h1{font-size:clamp(34px,5vw,72px);font-weight:900}
+#hero h1 span{background:linear-gradient(90deg,var(--c),var(--t));-webkit-background-clip:text;background-clip:text;color:transparent}
+#hero .lede{font-size:18px;max-width:560px;color:#c3c9e8}
+.tag{display:inline-flex;gap:10px;align-items:center;font:500 11.5px 'IBM Plex Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin-bottom:18px}
+.tag b{color:var(--bg);background:var(--warn);padding:3px 8px;border-radius:5px;font-weight:600;animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.45}}
+.legend{display:flex;gap:18px;font:12px 'IBM Plex Mono',monospace;color:var(--mute);margin-top:18px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.hint{font:12px 'IBM Plex Mono',monospace;color:var(--mute);margin-top:22px}
 
-<section><div class="step">CHECK 04</div><h2>Segments, after false-discovery correction</h2><div class="tog" id="segTog"></div><div id="segs"></div></section>
+/* labels over 3D */
+#tags{position:fixed;inset:0;pointer-events:none;z-index:5}
+#tags div{position:absolute;transform:translate(-50%,-50%);font:500 11px 'IBM Plex Mono',monospace;color:var(--ink);white-space:nowrap;opacity:0;transition:opacity .4s;text-shadow:0 0 6px #000,0 0 2px #000}
+#tags div.show{opacity:1}
 
-<section><div class="step">TRY IT 01</div><h2>Why you can't peek every day</h2><div class="mute">Runs A/A tests (no real difference) right here in your browser. Checking p &lt; 0.05 at every look inflates false wins.</div>
-<div class="two"><div><label>Number of looks: <b id="lv"></b></label><input type="range" id="looks" min="1" max="40" value="28"><button class="run" id="runBtn">Run 2,000 simulated tests</button>
-<p class="mute" style="font-size:13px">The repo's own run (1,000 sims, 28 looks): naive peeking gives a <b class="r" id="vn"></b> false-positive rate, O'Brien-Fleming boundaries give <b class="g" id="vo"></b>.</p></div>
-<div><div class="mute">False "winners" found</div><div class="out" id="fpr">-</div><div class="mute" id="fprNote"></div></div></div></section>
+/* verdict */
+#verdict{justify-content:center}
+#verdict .card{width:min(980px,100%)}
+.stamp{font:900 clamp(30px,5vw,64px)/1 Unbounded;color:var(--warn);border:4px solid var(--warn);display:inline-block;padding:14px 20px;border-radius:12px;transform:rotate(-3deg) scale(1.6);opacity:0;transition:transform .6s cubic-bezier(.3,1.6,.5,1),opacity .3s;text-shadow:0 0 24px rgba(255,181,71,.5);box-shadow:0 0 40px rgba(255,181,71,.25) inset}
+section.in .stamp{transform:rotate(-3deg) scale(1);opacity:1;transition-delay:.4s}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:22px}
+.cond{list-style:none;padding:0;margin:0;counter-reset:c}
+.cond li{counter-increment:c;padding:10px 0 10px 36px;position:relative;border-bottom:1px solid var(--line);font-size:14px;color:#c3c9e8}
+.cond li:before{content:counter(c,decimal-leading-zero);position:absolute;left:0;top:10px;font:600 12px 'IBM Plex Mono',monospace;color:var(--warn)}
+.links a{display:flex;justify-content:space-between;padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;color:var(--ink);text-decoration:none;font:500 13px 'IBM Plex Mono',monospace;transition:.2s}
+.links a:hover{border-color:var(--c);box-shadow:0 0 18px rgba(79,209,255,.2)}
+footer{position:relative;z-index:10;text-align:center;font:12px 'IBM Plex Mono',monospace;color:var(--mute);padding:10px 20px 40px}
+footer a{color:var(--mute)}
+.nogl body{background:radial-gradient(circle at 30% 40%,#1a2450,var(--bg) 60%)}
+@media (max-width:900px){
+  #gates,header nav{display:none}
+  section{justify-content:center;align-items:flex-end;padding:90px 14px 60px}
+  #hero .wrap{margin-left:0}
+  .cols{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}}
+</style>
+</head>
+<body class="athero">
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="scan"></div><div class="vign"></div>
+<header>
+  <a class="logo" href="#hero"><i></i>ShipOrSkip</a>
+  <nav><a href="#srm">SRM</a><a href="#primary">Results</a><a href="#guard">Guardrails</a><a href="#tiers">Tiers</a><a href="#peek">Peeking</a><a href="explorer.html">Explorer</a><a href="https://github.com/piku020505/shiporskip">GitHub ↗</a></nav>
+</header>
+<div id="gates"><div class="h">Readout gates</div></div>
+<div id="tags"></div>
 
-<section><div class="step">TRY IT 02</div><h2>How many users does your test need?</h2>
-<div class="two"><div>
-<label>Baseline conversion (%)</label><input type="number" id="p0" value="4.4" step="0.1">
-<label>Smallest lift worth detecting (relative %)</label><input type="number" id="mde" value="5" step="0.5">
-<label>Significance level α: <b id="av"></b></label><input type="range" id="alpha" min="1" max="10" value="5">
-<label>Power: <b id="pv"></b></label><input type="range" id="pow" min="70" max="95" value="80">
-<label>CUPED correlation with pre-period metric: <b id="rv"></b></label><input type="range" id="rho" min="0" max="90" value="0"></div>
-<div><div class="mute">Users per arm</div><div class="out" id="nOut"></div><div class="mute" id="nNote"></div>
-<p class="mute" style="font-size:13px;margin-top:18px">Two-sided two-proportion z-test. CUPED cuts variance by ρ², so you need (1 − ρ²) as many users. In the repo, CUPED halved the sample needed for learning sessions (59,081 → 29,867 per arm).</p></div></div></section>
-<footer>Built by Pravin Kumar Mahato · github.com/piku020505</footer></div>
-<script>
-const D={"experiment": "Padho pricing page: Annual plan as default (Oct 2026)", "n_rows_raw": 514919, "srm": {"counts": [259162, 255757], "expected": [257459.5, 257459.5], "observed_share_treatment": 0.4966936547301614, "chi2": 22.516211287600573, "p_value": 2.0837761322195684e-06, "srm_detected": true}, "srm_drilldown": [{"dimension": "assign_day", "value": 4, "n_control": 9256, "n_treatment": 6676, "share_treatment": 0.419, "p_value": 7.3478986367293015e-93, "srm_detected": true}, {"dimension": "assign_day", "value": 5, "n_control": 9363, "n_treatment": 6796, "share_treatment": 0.4206, "p_value": 1.1093022166391694e-90, "srm_detected": true}, {"dimension": "platform", "value": "android", "n_control": 142187, "n_treatment": 138052, "share_treatment": 0.4926, "p_value": 5.669887041296149e-15, "srm_detected": true}, {"dimension": "assign_day", "value": 11, "n_control": 9222, "n_treatment": 9573, "share_treatment": 0.5093, "p_value": 0.010459054287232821, "srm_detected": false}, {"dimension": "assign_day", "value": 8, "n_control": 9026, "n_treatment": 9301, "share_treatment": 0.5075, "p_value": 0.04221843799800475, "srm_detected": false}, {"dimension": "assign_day", "value": 13, "n_control": 9478, "n_treatment": 9213, "share_treatment": 0.4929, "p_value": 0.052581947349825145, "srm_detected": false}, {"dimension": "assign_day", "value": 1, "n_control": 9073, "n_treatment": 9324, "share_treatment": 0.5068, "p_value": 0.06423469064025197, "srm_detected": false}, {"dimension": "assign_day", "value": 9, "n_control": 9248, "n_treatment": 9496, "share_treatment": 0.5066, "p_value": 0.07007496914823536, "srm_detected": false}], "srm_after_exclusion": {"counts": [248951, 250643], "expected": [249797.0, 249797.0], "observed_share_treatment": 0.5016933750205167, "chi2": 5.730381069428375, "p_value": 0.0166738640749252, "srm_detected": false}, "exclusion_rule": "Exclude Android app visitors assigned on days 4-5 (build 7.4.1 dropped treatment exposure events) from BOTH arms", "valid": true, "n_analyzed": 499594, "primary": {"metric": "projected_12m_revenue_per_visitor", "control_mean": 68.02120698450699, "treatment_mean": 72.5003371328942, "abs_diff": 4.480045179589865, "rel_lift": 0.06586247698618863, "ci_low": 2.624863871720181, "ci_high": 6.33522648745955, "p_value": 2.211349551473063e-06, "n_control": 248951, "n_treatment": 250643, "method": "Welch t-test + CUPED", "raw_ci": [2.6178550699384147, 6.340405226836012], "raw_p_value": 2.397908363427348e-06, "cuped_theta": 8.965692148568351, "cuped_variance_reduction": 0.006539812757973662, "cuped_corr_xy": 0.080883132058031, "ci_width_reduction": 0.0032739763453948356, "bootstrap_ci_raw": [2.6411949252576665, 6.37779240804084]}, "secondary": [{"metric": "paid_conversion", "control_mean": 0.044229587348514364, "treatment_mean": 0.043053266997282985, "abs_diff": -0.0011763203512313788, "rel_lift": -0.026595779471383436, "ci_low": -0.002309345316966205, "ci_high": -4.3295385496552484e-05, "p_value": 0.041865109171997705, "n_control": 248951, "n_treatment": 250643, "method": "two-proportion z-test"}, {"metric": "annual_share_of_payers", "control_mean": 0.29443283988738533, "treatment_mean": 0.517931609674729, "abs_diff": 0.22349876978734362, "rel_lift": 0.7590823424208639, "ci_low": 0.2107960546910915, "ci_high": 0.23620148488359574, "p_value": 0.0, "n_control": 248951, "n_treatment": 250643, "method": "delta method (ratio)"}, {"metric": "first_payment_revenue_per_visitor", "control_mean": 35.36313973432523, "treatment_mean": 50.78062822420734, "abs_diff": 15.41748848988211, "rel_lift": 0.43597623417236125, "ci_low": 13.940556084748405, "ci_high": 16.894420895015816, "p_value": 0.0, "n_control": 248951, "n_treatment": 250643, "method": "Welch t-test"}, {"metric": "checkout_starts_per_pricing_view", "control_mean": 0.15223999295147647, "treatment_mean": 0.1479209012298894, "abs_diff": -0.004319091721587065, "rel_lift": -0.02837028324721278, "ci_low": -0.0057073232040445055, "ci_high": -0.002930860239129624, "p_value": 1.0748668621829438e-09, "n_control": 248951, "n_treatment": 250643, "method": "delta method (ratio)"}, {"metric": "learning_sessions_per_visitor", "control_mean": 2.862687838168957, "treatment_mean": 2.864879529849228, "abs_diff": 0.0022746036422685023, "rel_lift": 0.000794569219857165, "ci_low": -0.011643733397497493, "ci_high": 0.016192940682034498, "p_value": 0.748735593514074, "n_control": 248951, "n_treatment": 250643, "method": "Welch t-test + CUPED", "raw_ci": [-0.017299940418339044, 0.02168332377888038], "raw_p_value": 0.8255723885151556, "cuped_theta": 0.8123910141405177, "cuped_variance_reduction": 0.49009295679318177, "cuped_corr_xy": 0.7000556849533089, "ci_width_reduction": 0.2859327033594712}], "guardrails": [{"metric": "paid_conversion", "control_mean": 0.044229587348514364, "treatment_mean": 0.043053266997282985, "abs_diff": -0.0011763203512313788, "rel_lift": -0.026595779471383436, "ci_low": -0.002309345316966205, "ci_high": -4.3295385496552484e-05, "p_value": 0.041865109171997705, "n_control": 248951, "n_treatment": 250643, "method": "two-proportion z-test", "guardrail_rule": "decrease \u2265 -5% rel (CI lower -5.2% rel)", "status": "AT RISK"}, {"metric": "refund_rate_7d", "control_mean": 0.03796203796203796, "treatment_mean": 0.04299879529237327, "abs_diff": 0.0050367573303353105, "rel_lift": 0.1326787917806749, "ci_low": -0.00019680497812319016, "ci_high": 0.010270319638793811, "p_value": 0.05925983077999941, "n_control": 248951, "n_treatment": 250643, "method": "delta method (ratio)", "guardrail_rule": "increase \u2264 +0.0100 (CI upper +0.0103)", "status": "AT RISK"}, {"metric": "checkout_error_rate", "control_mean": 0.02006533608486076, "treatment_mean": 0.020588303793930642, "abs_diff": 0.0005229677090698819, "rel_lift": 0.026063241944123704, "ci_low": -0.0005645812736538383, "ci_high": 0.001610516691793602, "p_value": 0.3459447298563312, "n_control": 248951, "n_treatment": 250643, "method": "delta method (ratio)", "guardrail_rule": "increase \u2264 +0.0050 (CI upper +0.0016)", "status": "PASS"}], "segments": [{"dimension": "city_tier", "segment": "1", "metric": "projected_12m_revenue_per_visitor", "control_mean": 81.31837889069259, "treatment_mean": 87.85947715680305, "abs_diff": 6.541098266110467, "rel_lift": 0.08043812918237034, "ci_low": 3.312971807027051, "ci_high": 9.769224725193883, "p_value": 7.143889271588044e-05, "n_control": 99179, "n_treatment": 100183, "p_adj_bh": 0.00031575950751161486, "significant_after_fdr": true}, {"dimension": "city_tier", "segment": "1", "metric": "paid_conversion", "control_mean": 0.0529446757882213, "treatment_mean": 0.051515726221015544, "abs_diff": -0.0014289495672057534, "rel_lift": -0.0269894856457626, "ci_low": -0.003382328861222384, "ci_high": 0.0005244297268108774, "p_value": 0.1516389233642912, "n_control": 99179, "n_treatment": 100183, "p_adj_bh": 0.186632521063743, "significant_after_fdr": false}, {"dimension": "city_tier", "segment": "2", "metric": "projected_12m_revenue_per_visitor", "control_mean": 65.33070140280562, "treatment_mean": 74.64619366313605, "abs_diff": 9.31549226033043, "rel_lift": 0.1425898093898373, "ci_low": 6.163182401222183, "ci_high": 12.467802119438677, "p_value": 6.9572774208381816e-09, "n_control": 87325, "n_treatment": 87709, "p_adj_bh": 1.113164387334109e-07, "significant_after_fdr": true}, {"dimension": "city_tier", "segment": "2", "metric": "paid_conversion", "control_mean": 0.042359003721729176, "treatment_mean": 0.043849547936927795, "abs_diff": 0.0014905442151986192, "rel_lift": 0.03518836809738292, "ci_low": -0.00041228414825448026, "ci_high": 0.003393372578651719, "p_value": 0.12471007767323194, "n_control": 87325, "n_treatment": 87709, "p_adj_bh": 0.16628010356430925, "significant_after_fdr": false}, {"dimension": "city_tier", "segment": "3", "metric": "projected_12m_revenue_per_visitor", "control_mean": 50.66485980111134, "treatment_mean": 44.97988876671288, "abs_diff": -5.684971034398458, "rel_lift": -0.11220737719822443, "ci_low": -8.719703445574654, "ci_high": -2.650238623222263, "p_value": 0.0002410320798427179, "n_control": 62447, "n_treatment": 62751, "p_adj_bh": 0.0007713026554966973, "significant_after_fdr": true}, {"dimension": "city_tier", "segment": "3", "metric": "paid_conversion", "control_mean": 0.033003987381299345, "treatment_mean": 0.028429825819508852, "abs_diff": -0.004574161561790493, "rel_lift": -0.13859421011602663, "ci_low": -0.006485750874129295, "ci_high": -0.002662572249451691, "p_value": 2.733181929892581e-06, "n_control": 62447, "n_treatment": 62751, "p_adj_bh": 2.1865455439140646e-05, "significant_after_fdr": true}, {"dimension": "platform", "segment": "android", "metric": "projected_12m_revenue_per_visitor", "control_mean": 67.4683389404134, "treatment_mean": 71.70676179873324, "abs_diff": 4.2384228583198365, "rel_lift": 0.0628209160753627, "ci_low": 1.6956584551356606, "ci_high": 6.781187261504012, "p_value": 0.0010870200820309872, "n_control": 131976, "n_treatment": 132938, "p_adj_bh": 0.002898720218749299, "significant_after_fdr": true}, {"dimension": "platform", "segment": "android", "metric": "paid_conversion", "control_mean": 0.04390949869673274, "treatment_mean": 0.042636416976334836, "abs_diff": -0.0012730817203979033, "rel_lift": -0.02899331029011798, "ci_low": -0.0028227536270770083, "ci_high": 0.00027659018628120135, "p_value": 0.10736650803506764, "n_control": 131976, "n_treatment": 132938, "p_adj_bh": 0.15616946623282565, "significant_after_fdr": false}, {"dimension": "platform", "segment": "ios", "metric": "projected_12m_revenue_per_visitor", "control_mean": 69.27189508871174, "treatment_mean": 74.41988145725819, "abs_diff": 5.147986368546441, "rel_lift": 0.07431565661591573, "ci_low": 0.3842884220991163, "ci_high": 9.911684314993765, "p_value": 0.03416874578827955, "n_control": 38890, "n_treatment": 39142, "p_adj_bh": 0.05466999326124729, "significant_after_fdr": false}, {"dimension": "platform", "segment": "ios", "metric": "paid_conversion", "control_mean": 0.04512728207765492, "treatment_mean": 0.04399366409483419, "abs_diff": -0.001133617982820731, "rel_lift": -0.025120457750369363, "ci_low": -0.004029143164453378, "ci_high": 0.0017619071988119158, "p_value": 0.4428797766999579, "n_control": 38890, "n_treatment": 39142, "p_adj_bh": 0.47240509514662177, "significant_after_fdr": false}, {"dimension": "platform", "segment": "web", "metric": "projected_12m_revenue_per_visitor", "control_mean": 68.33273996286098, "treatment_mean": 72.88679785649734, "abs_diff": 4.5540578936363545, "rel_lift": 0.06664532837570243, "ci_low": 1.2201159694230004, "ci_high": 7.887999817849709, "p_value": 0.007422966128620256, "n_control": 78085, "n_treatment": 78563, "p_adj_bh": 0.014845932257240513, "significant_after_fdr": true}, {"dimension": "platform", "segment": "web", "metric": "paid_conversion", "control_mean": 0.044323493628737914, "treatment_mean": 0.043290098392373, "abs_diff": -0.0010333952363649132, "rel_lift": -0.023314841673375976, "ci_low": -0.003060458608291701, "ci_high": 0.0009936681355618747, "p_value": 0.3177036162488607, "n_control": 78085, "n_treatment": 78563, "p_adj_bh": 0.36308984714155507, "significant_after_fdr": false}, {"dimension": "visitor_type", "segment": "new", "metric": "projected_12m_revenue_per_visitor", "control_mean": 58.33494822591286, "treatment_mean": 61.35211813451422, "abs_diff": 3.0171699086013604, "rel_lift": 0.051721480867983505, "ci_low": 0.9562432783904153, "ci_high": 5.078096538812305, "p_value": 0.004113008950555663, "n_control": 174315, "n_treatment": 175461, "p_adj_bh": 0.009401163315555803, "significant_after_fdr": true}, {"dimension": "visitor_type", "segment": "new", "metric": "paid_conversion", "control_mean": 0.03790838424690933, "treatment_mean": 0.03634425883814637, "abs_diff": -0.0015641254087629605, "rel_lift": -0.04126067200794726, "ci_low": -0.0028173292746502426, "ci_high": -0.00031092154287567847, "p_value": 0.014435741465449459, "n_control": 174315, "n_treatment": 175461, "p_adj_bh": 0.02566354038302126, "significant_after_fdr": true}, {"dimension": "visitor_type", "segment": "returning", "metric": "projected_12m_revenue_per_visitor", "control_mean": 90.64380459831716, "treatment_mean": 98.51823574791838, "abs_diff": 7.874431149601222, "rel_lift": 0.08687224884807421, "ci_low": 3.964810824025656, "ci_high": 11.784051475176787, "p_value": 7.893987687790371e-05, "n_control": 74636, "n_treatment": 75182, "p_adj_bh": 0.00031575950751161486, "significant_after_fdr": true}, {"dimension": "visitor_type", "segment": "returning", "metric": "paid_conversion", "control_mean": 0.058992979259338656, "treatment_mean": 0.05871086164241441, "abs_diff": -0.0002821176169242462, "rel_lift": -0.004782223587726105, "ci_low": -0.0026655891715840633, "ci_high": 0.002101353937735571, "p_value": 0.8165461709859834, "n_control": 74636, "n_treatment": 75182, "p_adj_bh": 0.8165461709859834, "significant_after_fdr": false}], "decision": "SHIP WITH CONDITIONS - primary improved; a guardrail cannot yet rule out harm"},V={"n_aa_sims": 1000, "aa_fpr_conversion": 0.037, "aa_fpr_revenue": 0.042, "aa_fpr_ratio_naive": 0.129, "aa_fpr_ratio_delta": 0.047, "cuped_mean_diff_aa": 0.00032455284166453156, "cuped_sd_diff_aa": 0.010128492477703154, "raw_sd_diff_aa": 0.013560539446800343, "cuped_variance_reduction_sessions": 0.4944848625871342, "cuped_variance_reduction_revenue": 0.005788063774585628, "peeking_looks": 28, "peeking_fpr_naive": 0.27205, "peeking_fpr_obrien_fleming": 0.046, "obf_first_look_z": 11.349178432548985, "obf_final_look_z": 2.144793122673032, "n_per_arm_rpv_mde_3pct": 397697, "n_per_arm_sessions_mde_2pct_raw": 59081, "n_per_arm_sessions_mde_2pct_cuped": 29867};
-const f=(x,d=1)=>(x*100).toFixed(d)+'%',n=x=>Math.round(x).toLocaleString('en-IN');
-document.getElementById('exp').innerHTML=`${D.experiment}<br>${n(D.n_rows_raw)} visitors logged · ${n(D.n_analyzed)} analysed`;
-const [verdict,why]=D.decision.split(' - ');document.getElementById('stamp').innerHTML=verdict+`<small>${why}</small>`;
-function tog(el,items,on,cb){el.innerHTML=items.map(([k,l])=>`<button data-k="${k}" class="${k==on?'on':''}">${l}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(!b)return;[...el.children].forEach(x=>x.classList.toggle('on',x==b));cb(b.dataset.k)};cb(on)}
-tog(document.getElementById('srmTog'),[['raw','All traffic'],['fix','After excluding the bug']],'raw',k=>{const s=k=='raw'?D.srm:D.srm_after_exclusion,t=s.observed_share_treatment;
- document.getElementById('split').innerHTML=`<div style="width:${(1-t)*100}%;background:#7c9387">control ${f(1-t,2)}</div><div style="width:${t*100}%;background:${s.srm_detected?'#ff5d5d':'#3ef08b'}">treatment ${f(t,2)}</div>`;
- document.getElementById('srmKv').innerHTML=`<div><span class="mute">control</span><b>${n(s.counts[0])}</b></div><div><span class="mute">treatment</span><b>${n(s.counts[1])}</b></div><div><span class="mute">χ²</span><b>${s.chi2.toFixed(1)}</b></div><div><span class="mute">p-value</span><b class="${s.srm_detected?'r':'g'}">${s.p_value.toExponential(1)}</b></div><div><span class="mute">verdict</span><b class="${s.srm_detected?'r':'g'}">${s.srm_detected?'SRM FOUND':'OK'}</b></div>`;
- document.getElementById('drill').innerHTML=k=='raw'?`<tr><th>where</th><th>control</th><th>treatment</th><th>treatment share</th><th>p</th></tr>`+D.srm_drilldown.slice(0,5).map(r=>`<tr class="${r.srm_detected?'hl':''}"><td>${r.dimension=='assign_day'?'day '+r.value:r.value}</td><td>${n(r.n_control)}</td><td>${n(r.n_treatment)}</td><td>${f(r.share_treatment)}</td><td class="${r.srm_detected?'r':''}">${r.p_value.toExponential(1)}</td></tr>`).join(''):`<tr><td class="g">Fix: ${D.exclusion_rule}.</td></tr>`});
-// forest
-function forest(el,rows,label){const W=980,rowH=34,L=300,R=W-90,H=rows.length*rowH+30;const all=rows.flatMap(r=>[r.lo,r.hi]),mx=Math.max(.05,...all.map(Math.abs))*1.1,x=v=>L+(v+mx)/(2*mx)*(R-L);
- let s=`<svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="${x(0)}" x2="${x(0)}" y1="0" y2="${H-20}" stroke="#7c9387" stroke-dasharray="3 3"/><text x="${x(0)}" y="${H-4}" text-anchor="middle" fill="#7c9387">0</text>`;
- rows.forEach((r,i)=>{const y=i*rowH+18,c=r.lo>0?'#3ef08b':r.hi<0?'#ff5d5d':'#ffcf3f';s+=`<text x="0" y="${y+4}">${r.name}</text><line x1="${x(r.lo)}" x2="${x(r.hi)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="6" stroke-linecap="round"/><circle cx="${x(r.mid)}" cy="${y}" r="6" fill="#0b0f0c" stroke="${c}" stroke-width="2"/><text x="${R+10}" y="${y+4}" fill="${c}">${r.mid>0?'+':''}${(r.mid*100).toFixed(1)}%${r.tag||''}</text>`});
- el.innerHTML=s+'</svg>'}
-const rel=m=>({name:m.metric.replace(/_/g,' '),mid:m.rel_lift,lo:m.ci_low/m.control_mean,hi:m.ci_high/m.control_mean});
-forest(document.getElementById('forest'),[{...rel(D.primary),name:'★ 12-month revenue / visitor'},...D.secondary.map(rel)]);
-document.getElementById('guard').innerHTML=`<tr><th>guardrail</th><th>control</th><th>treatment</th><th>rule</th><th>status</th></tr>`+D.guardrails.map(g=>`<tr><td>${g.metric.replace(/_/g,' ')}</td><td>${f(g.control_mean,2)}</td><td>${f(g.treatment_mean,2)}</td><td class="mute">${g.guardrail_rule}</td><td><span class="pill ${g.status=='PASS'?'pass':'risk'}">${g.status}</span></td></tr>`).join('');
-const dims=[...new Set(D.segments.map(s=>s.dimension))];
-tog(document.getElementById('segTog'),dims.flatMap(d=>[[d+'|projected_12m_revenue_per_visitor',d.replace('_',' ')+' · revenue'],[d+'|paid_conversion',d.replace('_',' ')+' · conversion']]),dims[0]+'|paid_conversion',k=>{const [d,m]=k.split('|');
- forest(document.getElementById('segs'),D.segments.filter(s=>s.dimension==d&&s.metric==m).map(s=>({...rel(s),name:(d=='city_tier'?'tier ':'')+s.segment,tag:s.significant_after_fdr?' ✓':''})))});
-// peeking
-const lk=document.getElementById('looks');lk.oninput=()=>lv.textContent=lk.value;lv.textContent=lk.value;vn.textContent=f(V.peeking_fpr_naive);vo.textContent=f(V.peeking_fpr_obrien_fleming);
-function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
-runBtn.onclick=()=>{const K=+lk.value,sims=2000,per=50;let hit=0;for(let s=0;s<sims;s++){let sum=0,cnt=0;for(let k=0;k<K;k++){for(let i=0;i<per;i++){sum+=gauss()-gauss();cnt++}const z=sum/Math.sqrt(2*cnt);if(Math.abs(z)>1.96){hit++;break}}}
- fpr.textContent=f(hit/sims);fprNote.textContent=`${hit} of ${sims} A/A tests "won" at some look, vs the 5% you signed up for.`};runBtn.click();
-// sample size
-const zq=p=>{const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572],c=[-.007784894002430293,-.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],d=[.007784695709041462,.3224671290700398,2.445134137142996,3.754408661907416];let q,r;if(p<.02425){q=Math.sqrt(-2*Math.log(p));return(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}if(p>1-.02425)return -zq(1-p);q=p-.5;r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)};
-function ss(){const p0=+p0El.value/100,m=+mdeEl.value/100,al=alpha.value/100,pw=pow.value/100,rho=rho_.value/100;av.textContent=al.toFixed(2);pv.textContent=Math.round(pw*100)+'%';rv.textContent=rho.toFixed(2);
- const p1=p0*(1+m),za=zq(1-al/2),zb=zq(pw),pb=(p0+p1)/2;let N=Math.pow(za*Math.sqrt(2*pb*(1-pb))+zb*Math.sqrt(p0*(1-p0)+p1*(1-p1)),2)/Math.pow(p1-p0,2);const raw=N;N*=1-rho*rho;
- if(!(p0>0&&p0<1&&m>0)){nOut.textContent='-';return}nOut.textContent=n(Math.ceil(N));nNote.textContent=`${n(Math.ceil(2*N))} users in total · detects ${f(p0,2)} → ${f(p1,2)}`+(rho>0?` · ${n(Math.ceil(raw))} without CUPED`:'')}
-const p0El=document.getElementById('p0'),mdeEl=document.getElementById('mde'),rho_=document.getElementById('rho');[p0El,mdeEl,alpha,pow,rho_].forEach(e=>e.oninput=ss);ss();
-</script></body></html>
+<main>
+<section id="hero" data-gate="">
+  <div class="wrap">
+    <div class="tag"><b>Readout</b> Pricing experiment · 28 days · simulated data</div>
+    <h1>Annual plan as the default made <span>₹4.48 more per visitor.</span> Ship it?</h1>
+    <p class="lede">Padho, an exam-prep app, pre-selected the ₹1,999 Annual plan instead of ₹299 Monthly for half of <b id="nraw"></b> visitors. Each pair of towers behind this text is one day of the test. Something is already wrong in there.</p>
+    <div class="legend"><span><i style="background:var(--c)"></i>control (Monthly first)</span><span><i style="background:var(--t)"></i>treatment (Annual first)</span></div>
+    <div class="hint">↓ scroll through the gates</div>
+  </div>
+</section>
+
+<section id="srm" data-gate="0">
+  <div class="card"><div class="bar"><span>Gate 1 · data quality</span><span class="st hl-b" id="srmst">SRM detected</span></div><div class="body">
+    <h2>The split is off, and the engine <span class="hl-b">refuses to read results</span></h2>
+    <p>A 50/50 test came back <b id="rawshare"></b> treatment. A χ² test puts the odds of that by chance at p = <b id="rawp"></b>. Look at days 4 and 5: treatment collapses to about 42%, and only on Android.</p>
+    <table class="tbl" id="srmtbl"></table>
+    <p class="small">Cause: Android build 7.4.1 stopped sending the treatment exposure event. Those visitors have to go from <b>both</b> arms, or the comparison is biased.</p>
+    <button class="act" id="exclude">Exclude Android, days 4–5, both arms</button>
+    <p class="small" id="srmafter"></p>
+  </div></div>
+</section>
+
+<section id="primary" data-gate="1">
+  <div class="card"><div class="bar"><span>Gate 2 · primary metric</span><span class="st hl-ok">Win</span></div><div class="body">
+    <h2>Projected 12-month revenue per visitor: <span class="hl-ok" id="prim"></span></h2>
+    <p>Each rod in the scene is a metric's 95% confidence interval for the relative change. The bright wall is zero. A rod that doesn't touch the wall is a clear move.</p>
+    <div class="kv"><div><b class="hl-c" id="pc"></b><span>control, per visitor</span></div><div><b class="hl-t" id="pt"></b><span>treatment, per visitor</span></div></div>
+    <p class="small">Why not first-payment revenue? It jumps <b id="fp"></b> because Annual collects ₹1,999 up front, which overstates the win. The annual share of payers went from <b id="as"></b>. That's the mechanism.</p>
+  </div></div>
+</section>
+
+<section id="guard" data-gate="2">
+  <div class="card"><div class="bar"><span>Gate 3 · guardrails</span><span class="st hl-w">2 at risk</span></div><div class="body">
+    <h2>Two guardrails <span class="hl-w">can't rule out harm</span></h2>
+    <p>Each guardrail is a non-inferiority check: the worst plausible value (the far end of the confidence interval) must stay inside the margin. The needles sit on that worst case.</p>
+    <table class="tbl" id="gtbl"></table>
+    <p class="small">Neither one is proven harmful. Neither can be ruled out either, so a straight "ship" is off the table.</p>
+  </div></div>
+</section>
+
+<section id="tiers" data-gate="3">
+  <div class="card"><div class="bar"><span>Gate 4 · segments</span><span class="st hl-b">Tier 3 hurts</span></div><div class="body">
+    <h2>Tier-3 cities <span class="hl-b">walk away from ₹1,999</span></h2>
+    <p>Revenue per visitor by city tier, with Benjamini-Hochberg correction across all 16 segment tests. Tier 3 drops below the floor.</p>
+    <div class="seg" id="tierpick"><button data-m="rev" class="on">12-month revenue</button><button data-m="conv">Paid conversion</button></div>
+    <table class="tbl" id="ttbl"></table>
+    <p>Rollout options, per 100K pricing-page visitors (projected 12-month revenue):</p>
+    <div class="kv"><div><b>₹4.5 lakh</b><span>full rollout (+₹4.48 per visitor)</span></div><div><b class="hl-ok">₹5.9 lakh</b><span>Tier 1 and 2 only (+₹5.87 per visitor), about 31% more</span></div></div>
+  </div></div>
+</section>
+
+<section id="peek" data-gate="4">
+  <div class="card"><div class="bar"><span>Gate 5 · peeking</span><span class="st hl-ok">Handled</span></div><div class="body">
+    <h2>Checking every day <span class="hl-t">needs a moving finish line</span></h2>
+    <p>If a PM checks the dashboard all 28 days and stops at the first p &lt; 0.05, an A/A test with no real effect "wins" <b class="hl-b" id="naive"></b> of the time. The O'Brien-Fleming boundary (the violet ribbon) starts very strict and relaxes to <b id="obf2"></b> on the last day, which brings that down to <b class="hl-ok" id="obf"></b>.</p>
+    <div class="range"><input type="range" id="look" min="1" max="28" value="7" aria-label="Day of the test"><div class="l"><span>day <b id="lookd">7</b></span><span>|z| needed to stop: <b id="lookz" class="hl-t"></b> vs 1.96 naive</span></div></div>
+    <p class="small">The thin lines are random A/A walks drawn in your browser, just to show the idea. The rates above come from 1,000+ simulations in the repo.</p>
+  </div></div>
+</section>
+
+<section id="trust" data-gate="5">
+  <div class="card"><div class="bar"><span>Gate 6 · can the engine be trusted?</span><span class="st hl-ok">Validated</span></div><div class="body">
+    <h2>The engine was tested on <span class="hl-c">1,000 fake experiments</span> first</h2>
+    <p>The data was simulated with known answers (a planted Android bug, a real revenue lift, a Tier-3 drop), so the engine could be checked for whether it finds them.</p>
+    <table class="tbl" id="vtbl"></table>
+  </div></div>
+</section>
+
+<section id="verdict" data-gate="6">
+  <div class="card"><div class="bar"><span>Verdict</span><span class="st hl-w">Conditional</span></div><div class="body">
+    <div class="stamp">SHIP WITH CONDITIONS</div>
+    <div class="cols">
+      <div>
+        <p style="font-size:16px">Roll out to Tier-1 and Tier-2 cities. Keep Monthly as the default in Tier 3.</p>
+        <ol class="cond">
+          <li>Confirm the segment finding with a 2-week test in Tier 1 and 2, with conversion and refunds as pre-registered guardrails.</li>
+          <li>Watch refunds weekly for 8 weeks and roll back if they rise by more than 1 pt.</li>
+          <li>For Tier 3, test a cheaper annual or a quarterly plan instead of ₹1,999.</li>
+          <li>Add a daily SRM alert so a broken build is caught on day 1.</li>
+        </ol>
+      </div>
+      <div class="links">
+        <a href="explorer.html">Open the full explorer <span>→</span></a>
+        <a href="https://github.com/piku020505/shiporskip/blob/main/docs/launch_recommendation.md">Launch recommendation <span>↗</span></a>
+        <a href="https://github.com/piku020505/shiporskip/blob/main/outputs/decision_memo.md">Auto-generated decision memo <span>↗</span></a>
+        <a href="https://github.com/piku020505/shiporskip">Engine, tests and code <span>↗</span></a>
+        <p class="small">Built by Pravin Kumar Mahato. Python, NumPy, SciPy, pandas. Every number on this page is read from <code>outputs/</code> and the case-study data at build time.</p>
+      </div>
+    </div>
+  </div></div>
+</section>
+</main>
+<footer>ShipOrSkip · simulated experiment, real method · <a href="https://github.com/piku020505">github.com/piku020505</a></footer>
+
+<script>const D={"a":{"experiment":"Padho pricing page: Annual plan as default (Oct 2026)","n_rows_raw":514919,"srm":{"counts":[259162,255757],"expected":[257459.5,257459.5],"observed_share_treatment":0.4966936547301614,"chi2":22.516211287600573,"p_value":2.0837761322195684e-06,"srm_detected":true},"srm_drilldown":[{"dimension":"assign_day","value":4,"n_control":9256,"n_treatment":6676,"share_treatment":0.419,"p_value":7.3478986367293015e-93,"srm_detected":true},{"dimension":"assign_day","value":5,"n_control":9363,"n_treatment":6796,"share_treatment":0.4206,"p_value":1.1093022166391694e-90,"srm_detected":true},{"dimension":"platform","value":"android","n_control":142187,"n_treatment":138052,"share_treatment":0.4926,"p_value":5.669887041296149e-15,"srm_detected":true},{"dimension":"assign_day","value":11,"n_control":9222,"n_treatment":9573,"share_treatment":0.5093,"p_value":0.010459054287232821,"srm_detected":false},{"dimension":"assign_day","value":8,"n_control":9026,"n_treatment":9301,"share_treatment":0.5075,"p_value":0.04221843799800475,"srm_detected":false},{"dimension":"assign_day","value":13,"n_control":9478,"n_treatment":9213,"share_treatment":0.4929,"p_value":0.052581947349825145,"srm_detected":false},{"dimension":"assign_day","value":1,"n_control":9073,"n_treatment":9324,"share_treatment":0.5068,"p_value":0.06423469064025197,"srm_detected":false},{"dimension":"assign_day","value":9,"n_control":9248,"n_treatment":9496,"share_treatment":0.5066,"p_value":0.07007496914823536,"srm_detected":false}],"srm_after_exclusion":{"counts":[248951,250643],"expected":[249797.0,249797.0],"observed_share_treatment":0.5016933750205167,"chi2":5.730381069428375,"p_value":0.0166738640749252,"srm_detected":false},"exclusion_rule":"Exclude Android app visitors assigned on days 4-5 (build 7.4.1 dropped treatment exposure events) from BOTH arms","valid":true,"n_analyzed":499594,"primary":{"metric":"projected_12m_revenue_per_visitor","control_mean":68.02120698450699,"treatment_mean":72.5003371328942,"abs_diff":4.480045179589865,"rel_lift":0.06586247698618863,"ci_low":2.624863871720181,"ci_high":6.33522648745955,"p_value":2.211349551473063e-06,"n_control":248951,"n_treatment":250643,"method":"Welch t-test + CUPED","raw_ci":[2.6178550699384147,6.340405226836012],"raw_p_value":2.397908363427348e-06,"cuped_theta":8.965692148568351,"cuped_variance_reduction":0.006539812757973662,"cuped_corr_xy":0.080883132058031,"ci_width_reduction":0.0032739763453948356,"bootstrap_ci_raw":[2.6411949252576665,6.37779240804084]},"secondary":[{"metric":"paid_conversion","control_mean":0.044229587348514364,"treatment_mean":0.043053266997282985,"abs_diff":-0.0011763203512313788,"rel_lift":-0.026595779471383436,"ci_low":-0.002309345316966205,"ci_high":-4.3295385496552484e-05,"p_value":0.041865109171997705,"n_control":248951,"n_treatment":250643,"method":"two-proportion z-test"},{"metric":"annual_share_of_payers","control_mean":0.29443283988738533,"treatment_mean":0.517931609674729,"abs_diff":0.22349876978734362,"rel_lift":0.7590823424208639,"ci_low":0.2107960546910915,"ci_high":0.23620148488359574,"p_value":0.0,"n_control":248951,"n_treatment":250643,"method":"delta method (ratio)"},{"metric":"first_payment_revenue_per_visitor","control_mean":35.36313973432523,"treatment_mean":50.78062822420734,"abs_diff":15.41748848988211,"rel_lift":0.43597623417236125,"ci_low":13.940556084748405,"ci_high":16.894420895015816,"p_value":0.0,"n_control":248951,"n_treatment":250643,"method":"Welch t-test"},{"metric":"checkout_starts_per_pricing_view","control_mean":0.15223999295147647,"treatment_mean":0.1479209012298894,"abs_diff":-0.004319091721587065,"rel_lift":-0.02837028324721278,"ci_low":-0.0057073232040445055,"ci_high":-0.002930860239129624,"p_value":1.0748668621829438e-09,"n_control":248951,"n_treatment":250643,"method":"delta method (ratio)"},{"metric":"learning_sessions_per_visitor","control_mean":2.862687838168957,"treatment_mean":2.864879529849228,"abs_diff":0.0022746036422685023,"rel_lift":0.000794569219857165,"ci_low":-0.011643733397497493,"ci_high":0.016192940682034498,"p_value":0.748735593514074,"n_control":248951,"n_treatment":250643,"method":"Welch t-test + CUPED","raw_ci":[-0.017299940418339044,0.02168332377888038],"raw_p_value":0.8255723885151556,"cuped_theta":0.8123910141405177,"cuped_variance_reduction":0.49009295679318177,"cuped_corr_xy":0.7000556849533089,"ci_width_reduction":0.2859327033594712}],"guardrails":[{"metric":"paid_conversion","control_mean":0.044229587348514364,"treatment_mean":0.043053266997282985,"abs_diff":-0.0011763203512313788,"rel_lift":-0.026595779471383436,"ci_low":-0.002309345316966205,"ci_high":-4.3295385496552484e-05,"p_value":0.041865109171997705,"n_control":248951,"n_treatment":250643,"method":"two-proportion z-test","guardrail_rule":"decrease \u2265 -5% rel (CI lower -5.2% rel)","status":"AT RISK"},{"metric":"refund_rate_7d","control_mean":0.03796203796203796,"treatment_mean":0.04299879529237327,"abs_diff":0.0050367573303353105,"rel_lift":0.1326787917806749,"ci_low":-0.00019680497812319016,"ci_high":0.010270319638793811,"p_value":0.05925983077999941,"n_control":248951,"n_treatment":250643,"method":"delta method (ratio)","guardrail_rule":"increase \u2264 +0.0100 (CI upper +0.0103)","status":"AT RISK"},{"metric":"checkout_error_rate","control_mean":0.02006533608486076,"treatment_mean":0.020588303793930642,"abs_diff":0.0005229677090698819,"rel_lift":0.026063241944123704,"ci_low":-0.0005645812736538383,"ci_high":0.001610516691793602,"p_value":0.3459447298563312,"n_control":248951,"n_treatment":250643,"method":"delta method (ratio)","guardrail_rule":"increase \u2264 +0.0050 (CI upper +0.0016)","status":"PASS"}],"segments":[{"dimension":"city_tier","segment":"1","metric":"projected_12m_revenue_per_visitor","control_mean":81.31837889069259,"treatment_mean":87.85947715680305,"abs_diff":6.541098266110467,"rel_lift":0.08043812918237034,"ci_low":3.312971807027051,"ci_high":9.769224725193883,"p_value":7.143889271588044e-05,"n_control":99179,"n_treatment":100183,"p_adj_bh":0.00031575950751161486,"significant_after_fdr":true},{"dimension":"city_tier","segment":"1","metric":"paid_conversion","control_mean":0.0529446757882213,"treatment_mean":0.051515726221015544,"abs_diff":-0.0014289495672057534,"rel_lift":-0.0269894856457626,"ci_low":-0.003382328861222384,"ci_high":0.0005244297268108774,"p_value":0.1516389233642912,"n_control":99179,"n_treatment":100183,"p_adj_bh":0.186632521063743,"significant_after_fdr":false},{"dimension":"city_tier","segment":"2","metric":"projected_12m_revenue_per_visitor","control_mean":65.33070140280562,"treatment_mean":74.64619366313605,"abs_diff":9.31549226033043,"rel_lift":0.1425898093898373,"ci_low":6.163182401222183,"ci_high":12.467802119438677,"p_value":6.9572774208381816e-09,"n_control":87325,"n_treatment":87709,"p_adj_bh":1.113164387334109e-07,"significant_after_fdr":true},{"dimension":"city_tier","segment":"2","metric":"paid_conversion","control_mean":0.042359003721729176,"treatment_mean":0.043849547936927795,"abs_diff":0.0014905442151986192,"rel_lift":0.03518836809738292,"ci_low":-0.00041228414825448026,"ci_high":0.003393372578651719,"p_value":0.12471007767323194,"n_control":87325,"n_treatment":87709,"p_adj_bh":0.16628010356430925,"significant_after_fdr":false},{"dimension":"city_tier","segment":"3","metric":"projected_12m_revenue_per_visitor","control_mean":50.66485980111134,"treatment_mean":44.97988876671288,"abs_diff":-5.684971034398458,"rel_lift":-0.11220737719822443,"ci_low":-8.719703445574654,"ci_high":-2.650238623222263,"p_value":0.0002410320798427179,"n_control":62447,"n_treatment":62751,"p_adj_bh":0.0007713026554966973,"significant_after_fdr":true},{"dimension":"city_tier","segment":"3","metric":"paid_conversion","control_mean":0.033003987381299345,"treatment_mean":0.028429825819508852,"abs_diff":-0.004574161561790493,"rel_lift":-0.13859421011602663,"ci_low":-0.006485750874129295,"ci_high":-0.002662572249451691,"p_value":2.733181929892581e-06,"n_control":62447,"n_treatment":62751,"p_adj_bh":2.1865455439140646e-05,"significant_after_fdr":true},{"dimension":"platform","segment":"android","metric":"projected_12m_revenue_per_visitor","control_mean":67.4683389404134,"treatment_mean":71.70676179873324,"abs_diff":4.2384228583198365,"rel_lift":0.0628209160753627,"ci_low":1.6956584551356606,"ci_high":6.781187261504012,"p_value":0.0010870200820309872,"n_control":131976,"n_treatment":132938,"p_adj_bh":0.002898720218749299,"significant_after_fdr":true},{"dimension":"platform","segment":"android","metric":"paid_conversion","control_mean":0.04390949869673274,"treatment_mean":0.042636416976334836,"abs_diff":-0.0012730817203979033,"rel_lift":-0.02899331029011798,"ci_low":-0.0028227536270770083,"ci_high":0.00027659018628120135,"p_value":0.10736650803506764,"n_control":131976,"n_treatment":132938,"p_adj_bh":0.15616946623282565,"significant_after_fdr":false},{"dimension":"platform","segment":"ios","metric":"projected_12m_revenue_per_visitor","control_mean":69.27189508871174,"treatment_mean":74.41988145725819,"abs_diff":5.147986368546441,"rel_lift":0.07431565661591573,"ci_low":0.3842884220991163,"ci_high":9.911684314993765,"p_value":0.03416874578827955,"n_control":38890,"n_treatment":39142,"p_adj_bh":0.05466999326124729,"significant_after_fdr":false},{"dimension":"platform","segment":"ios","metric":"paid_conversion","control_mean":0.04512728207765492,"treatment_mean":0.04399366409483419,"abs_diff":-0.001133617982820731,"rel_lift":-0.025120457750369363,"ci_low":-0.004029143164453378,"ci_high":0.0017619071988119158,"p_value":0.4428797766999579,"n_control":38890,"n_treatment":39142,"p_adj_bh":0.47240509514662177,"significant_after_fdr":false},{"dimension":"platform","segment":"web","metric":"projected_12m_revenue_per_visitor","control_mean":68.33273996286098,"treatment_mean":72.88679785649734,"abs_diff":4.5540578936363545,"rel_lift":0.06664532837570243,"ci_low":1.2201159694230004,"ci_high":7.887999817849709,"p_value":0.007422966128620256,"n_control":78085,"n_treatment":78563,"p_adj_bh":0.014845932257240513,"significant_after_fdr":true},{"dimension":"platform","segment":"web","metric":"paid_conversion","control_mean":0.044323493628737914,"treatment_mean":0.043290098392373,"abs_diff":-0.0010333952363649132,"rel_lift":-0.023314841673375976,"ci_low":-0.003060458608291701,"ci_high":0.0009936681355618747,"p_value":0.3177036162488607,"n_control":78085,"n_treatment":78563,"p_adj_bh":0.36308984714155507,"significant_after_fdr":false},{"dimension":"visitor_type","segment":"new","metric":"projected_12m_revenue_per_visitor","control_mean":58.33494822591286,"treatment_mean":61.35211813451422,"abs_diff":3.0171699086013604,"rel_lift":0.051721480867983505,"ci_low":0.9562432783904153,"ci_high":5.078096538812305,"p_value":0.004113008950555663,"n_control":174315,"n_treatment":175461,"p_adj_bh":0.009401163315555803,"significant_after_fdr":true},{"dimension":"visitor_type","segment":"new","metric":"paid_conversion","control_mean":0.03790838424690933,"treatment_mean":0.03634425883814637,"abs_diff":-0.0015641254087629605,"rel_lift":-0.04126067200794726,"ci_low":-0.0028173292746502426,"ci_high":-0.00031092154287567847,"p_value":0.014435741465449459,"n_control":174315,"n_treatment":175461,"p_adj_bh":0.02566354038302126,"significant_after_fdr":true},{"dimension":"visitor_type","segment":"returning","metric":"projected_12m_revenue_per_visitor","control_mean":90.64380459831716,"treatment_mean":98.51823574791838,"abs_diff":7.874431149601222,"rel_lift":0.08687224884807421,"ci_low":3.964810824025656,"ci_high":11.784051475176787,"p_value":7.893987687790371e-05,"n_control":74636,"n_treatment":75182,"p_adj_bh":0.00031575950751161486,"significant_after_fdr":true},{"dimension":"visitor_type","segment":"returning","metric":"paid_conversion","control_mean":0.058992979259338656,"treatment_mean":0.05871086164241441,"abs_diff":-0.0002821176169242462,"rel_lift":-0.004782223587726105,"ci_low":-0.0026655891715840633,"ci_high":0.002101353937735571,"p_value":0.8165461709859834,"n_control":74636,"n_treatment":75182,"p_adj_bh":0.8165461709859834,"significant_after_fdr":false}],"decision":"SHIP WITH CONDITIONS - primary improved; a guardrail cannot yet rule out harm"},"v":{"n_aa_sims":1000,"aa_fpr_conversion":0.037,"aa_fpr_revenue":0.042,"aa_fpr_ratio_naive":0.129,"aa_fpr_ratio_delta":0.047,"cuped_mean_diff_aa":0.00032455284166453156,"cuped_sd_diff_aa":0.010128492477703154,"raw_sd_diff_aa":0.013560539446800343,"cuped_variance_reduction_sessions":0.4944848625871342,"cuped_variance_reduction_revenue":0.005788063774585628,"peeking_looks":28,"peeking_fpr_naive":0.27205,"peeking_fpr_obrien_fleming":0.046,"obf_first_look_z":11.349178432548985,"obf_final_look_z":2.144793122673032,"n_per_arm_rpv_mde_3pct":397697,"n_per_arm_sessions_mde_2pct_raw":59081,"n_per_arm_sessions_mde_2pct_cuped":29867},"days":[{"day":1,"c":9073,"t":9324,"ac":4974,"at":5203},{"day":2,"c":9295,"t":9116,"ac":5039,"at":4977},{"day":3,"c":9347,"t":9269,"ac":5102,"at":5066},{"day":4,"c":9256,"t":6676,"ac":5112,"at":2545},{"day":5,"c":9363,"t":6796,"ac":5099,"at":2569},{"day":6,"c":9303,"t":9316,"ac":5087,"at":5126},{"day":7,"c":9233,"t":9404,"ac":5120,"at":5098},{"day":8,"c":9026,"t":9301,"ac":4994,"at":5137},{"day":9,"c":9248,"t":9496,"ac":5097,"at":5270},{"day":10,"c":9282,"t":9285,"ac":5100,"at":5091},{"day":11,"c":9222,"t":9573,"ac":5059,"at":5267},{"day":12,"c":9279,"t":9440,"ac":5064,"at":5246},{"day":13,"c":9478,"t":9213,"ac":5238,"at":5051},{"day":14,"c":9244,"t":9126,"ac":5058,"at":4991},{"day":15,"c":9208,"t":9334,"ac":5013,"at":5074},{"day":16,"c":9139,"t":9352,"ac":5088,"at":5072},{"day":17,"c":9361,"t":9194,"ac":5103,"at":5023},{"day":18,"c":9181,"t":9234,"ac":5012,"at":5128},{"day":19,"c":9410,"t":9256,"ac":5203,"at":5041},{"day":20,"c":9200,"t":9349,"ac":5067,"at":5135},{"day":21,"c":9157,"t":9233,"ac":5100,"at":5104},{"day":22,"c":9197,"t":9312,"ac":5035,"at":5110},{"day":23,"c":9381,"t":9468,"ac":5099,"at":5206},{"day":24,"c":9315,"t":9504,"ac":5122,"at":5123},{"day":25,"c":9295,"t":9267,"ac":5101,"at":5103},{"day":26,"c":9230,"t":9194,"ac":4988,"at":5027},{"day":27,"c":9142,"t":9345,"ac":4986,"at":5091},{"day":28,"c":9297,"t":9380,"ac":5127,"at":5178}]};</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const $=s=>document.querySelector(s),fmt=n=>Math.round(n).toLocaleString('en-US'),pct=(x,d=1)=>(x*100).toFixed(d)+'%';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const A=D.a,V=D.v,P=A.primary;
+const sec=Object.fromEntries(A.secondary.map(s=>[s.metric,s])),gr=Object.fromEntries(A.guardrails.map(s=>[s.metric,s]));
+const NAMES={projected_12m_revenue_per_visitor:'12-month revenue / visitor',paid_conversion:'Paid conversion',annual_share_of_payers:'Annual share of payers',first_payment_revenue_per_visitor:'First-payment revenue',checkout_starts_per_pricing_view:'Checkout starts / view',learning_sessions_per_visitor:'Learning sessions',refund_rate_7d:'7-day refund rate',checkout_error_rate:'Checkout error rate'};
+
+/* ---------- text ---------- */
+$('#nraw').textContent=fmt(A.n_rows_raw);
+$('#rawshare').textContent=pct(A.srm.observed_share_treatment,2);
+$('#rawp').textContent=A.srm.p_value.toExponential(1).replace('e-',' × 10⁻').replace(/⁻(\d)$/,(m,d)=>'⁻'+'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+$('#srmtbl').innerHTML='<tr><td>slice</td><td>control</td><td>treatment</td><td>treat. share</td></tr>'+A.srm_drilldown.slice(0,3).map(r=>`<tr class="x"><td>${r.dimension==='assign_day'?'day '+r.value:r.value}</td><td>${fmt(r.n_control)}</td><td>${fmt(r.n_treatment)}</td><td>${pct(r.share_treatment)}</td></tr>`).join('');
+$('#prim').textContent='+'+pct(P.rel_lift);
+$('#pc').textContent='₹'+P.control_mean.toFixed(2);$('#pt').textContent='₹'+P.treatment_mean.toFixed(2);
+$('#fp').textContent='+'+pct(sec.first_payment_revenue_per_visitor.rel_lift);
+$('#as').textContent=pct(sec.annual_share_of_payers.control_mean)+' to '+pct(sec.annual_share_of_payers.treatment_mean);
+// guardrails: worst plausible value vs margin
+const G=[
+ {k:'paid_conversion',label:'Paid conversion',worst:gr.paid_conversion.ci_low/gr.paid_conversion.control_mean,margin:-.05,unit:'rel',show:v=>pct(v)},
+ {k:'refund_rate_7d',label:'7-day refunds',worst:gr.refund_rate_7d.ci_high,margin:.01,unit:'pp',show:v=>'+'+(v*100).toFixed(2)+' pts'},
+ {k:'checkout_error_rate',label:'Checkout errors',worst:gr.checkout_error_rate.ci_high,margin:.005,unit:'pp',show:v=>'+'+(v*100).toFixed(2)+' pts'}];
+G.forEach(g=>g.status=gr[g.k].status);
+$('#gtbl').innerHTML='<tr><td>guardrail</td><td>worst case</td><td>limit</td><td>status</td></tr>'+G.map(g=>`<tr><td>${g.label}</td><td>${g.show(g.worst)}</td><td>${g.unit==='rel'?pct(g.margin,0):'+'+(g.margin*100).toFixed(1)+' pts'}</td><td class="${g.status==='PASS'?'hl-ok':'hl-w'}">${g.status==='PASS'?'pass':'at risk'}</td></tr>`).join('');
+const TIERS=['1','2','3'].map(t=>({t,rev:A.segments.find(s=>s.dimension==='city_tier'&&s.segment===t&&s.metric==='projected_12m_revenue_per_visitor'),conv:A.segments.find(s=>s.dimension==='city_tier'&&s.segment===t&&s.metric==='paid_conversion')}));
+let tierMode='rev';
+function drawTiers(){$('#ttbl').innerHTML='<tr><td>city tier</td><td>change</td><td>95% CI</td><td>significant*</td></tr>'+TIERS.map(x=>{const s=x[tierMode],l=s.rel_lift;
+  return `<tr><td>Tier ${x.t}</td><td class="${l<0?'hl-b':'hl-ok'}">${l>0?'+':''}${pct(l)}</td><td>${pct(s.ci_low/s.control_mean)} to ${pct(s.ci_high/s.control_mean)}</td><td>${s.significant_after_fdr?'yes':'no'}</td></tr>`}).join('')+'<tr><td colspan="4" class="small" style="text-align:left">* after Benjamini-Hochberg correction</td></tr>'}
+$('#tierpick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tierMode=b.dataset.m;document.querySelectorAll('#tierpick button').forEach(x=>x.classList.toggle('on',x===b));drawTiers();S3.tierMode=tierMode});
+drawTiers();
+$('#naive').textContent=pct(V.peeking_fpr_naive);$('#obf').textContent=pct(V.peeking_fpr_obrien_fleming);$('#obf2').textContent=V.obf_final_look_z.toFixed(2);
+const K=V.peeking_looks,c0=V.obf_final_look_z,obfz=k=>c0*Math.sqrt(K/k);
+function look(){const k=+$('#look').value;$('#lookd').textContent=k;$('#lookz').textContent=obfz(k).toFixed(2);S3.look=k}
+$('#look').addEventListener('input',look);
+$('#vtbl').innerHTML=[
+ ['A/A false positives, conversion',pct(V.aa_fpr_conversion),'target 5%'],
+ ['A/A false positives, revenue',pct(V.aa_fpr_revenue),'target 5%'],
+ ['Ratio metric, naive test',pct(V.aa_fpr_ratio_naive),'too many'],
+ ['Ratio metric, delta method',pct(V.aa_fpr_ratio_delta),'fixed'],
+ ['Users per arm for a 2% MDE, raw',fmt(V.n_per_arm_sessions_mde_2pct_raw),''],
+ ['Same, with CUPED',fmt(V.n_per_arm_sessions_mde_2pct_cuped),'about half']
+].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="small">${r[2]}</td></tr>`).join('');
+
+/* gates + scroll */
+const secs=[...document.querySelectorAll('main section')];
+const GATES=[['Sample ratio','bad'],['Primary metric','done'],['Guardrails','warn'],['Segments','bad'],['Peeking','done'],['Validation','done'],['Verdict','warn']];
+$('#gates').innerHTML+=GATES.map((g,i)=>`<a href="#${secs[i+1].id}" data-i="${i}"><span class="b"></span>${g[0]}</a>`).join('');
+const gateEls=[...document.querySelectorAll('#gates a')];
+const S3={mode:'hero',excluded:false,tierMode:'rev',look:7};
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const s=e.target;s.classList.add('in');S3.mode=s.id;
+  const gi=s.dataset.gate===''?-1:+s.dataset.gate;
+  gateEls.forEach((a,i)=>{a.classList.toggle('on',i===gi);if(i<gi||(i===gi&&i>0)){a.classList.add(GATES[i][1]);a.querySelector('.b').textContent=GATES[i][1]==='done'?'✓':'!'}});
+  if(s.id==='primary'&&!S3.excluded)exclude();
+}),{threshold:.4});
+secs.forEach(s=>io.observe(s));
+function exclude(){if(S3.excluded)return;S3.excluded=true;const b=$('#exclude');b.disabled=true;b.textContent='Excluded from both arms';
+  $('#srmst').textContent='clean';$('#srmst').className='st hl-ok';
+  document.querySelectorAll('#srmtbl tr.x').forEach(r=>r.classList.add('gone'));
+  const s=A.srm_after_exclusion;$('#srmafter').innerHTML=`After exclusion: <b class="hl-ok">${pct(s.observed_share_treatment,2)}</b> treatment, p = ${s.p_value.toFixed(3)} (the gate needs p ≥ 0.001). <b>${fmt(A.n_analyzed)}</b> visitors left to analyse.`;
+  gateEls[0].classList.remove('bad');gateEls[0].classList.add('done');gateEls[0].querySelector('.b').textContent='✓';GATES[0][1]='done'}
+$('#exclude').addEventListener('click',exclude);
+
+/* ---------- 3D ---------- */
+let R;try{R=new THREE.WebGLRenderer({canvas:$('#scene'),antialias:true})}catch(e){document.documentElement.classList.add('nogl')}
+if(R){
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.toneMapping=THREE.ACESFilmicToneMapping;
+const scene=new THREE.Scene();const bg=new THREE.Color('#070b18');scene.background=bg;scene.fog=new THREE.FogExp2(bg,.028);
+const cam=new THREE.PerspectiveCamera(42,1,.1,300);
+scene.add(new THREE.HemisphereLight('#8fa6ff','#0a0f22',.9));
+const key=new THREE.DirectionalLight('#ffffff',1.6);key.position.set(5,12,8);scene.add(key);
+const glow=(c,o=1)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o});
+const COL={c:new THREE.Color('#4fd1ff'),t:new THREE.Color('#b493ff'),ok:new THREE.Color('#46e0a0'),w:new THREE.Color('#ffb547'),b:new THREE.Color('#ff5d6c')};
+// floor grid
+const grid=new THREE.GridHelper(400,200,'#22306a','#121a3c');grid.position.set(60,0,0);grid.material.transparent=true;grid.material.opacity=.55;scene.add(grid);
+const tags=$('#tags');const TAG=[];function tag(text,pos,group,cls=''){const d=document.createElement('div');d.innerHTML=text;if(cls)d.style.color=cls;tags.appendChild(d);const t={d,pos:pos.clone(),group};TAG.push(t);return t}
+
+/* station 1: 28 day towers */
+const S1=new THREE.Group();scene.add(S1);
+const boxG=new THREE.BoxGeometry(.42,1,.42);boxG.translate(0,.5,0);
+const maxN=Math.max(...D.days.map(d=>Math.max(d.c,d.t))),H=5.2/maxN;
+const towers=D.days.map((d,i)=>{const x=(i-13.5)*.82;
+  const mk=(n,col,z)=>{const m=new THREE.Mesh(boxG,new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.35,metalness:.3,roughness:.35,transparent:true,opacity:.92}));m.position.set(x,0,z);m.scale.y=.01;m.userData.h=n*H;S1.add(m);
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(.44,.04,.44),glow(col));cap.position.set(x,0,z);S1.add(cap);m.userData.cap=cap;return m};
+  const c=mk(d.c,COL.c,-.3),t=mk(d.t,COL.t,.3);
+  let ghostC,ghostT,beacon;
+  if(d.day===4||d.day===5){
+    const gm=()=>new THREE.Mesh(boxG,new THREE.MeshBasicMaterial({color:'#ff5d6c',wireframe:true,transparent:true,opacity:0}));
+    ghostC=gm();ghostT=gm();ghostC.position.set(x,(d.c-d.ac)*H,-.3);ghostT.position.set(x,(d.t-d.at)*H,.3);ghostC.scale.y=d.ac*H;ghostT.scale.y=d.at*H;S1.add(ghostC,ghostT);
+    beacon=new THREE.PointLight('#ff5d6c',0,6);beacon.position.set(x,6,0);S1.add(beacon);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(.55,.03,8,40),glow('#ff5d6c',.0));ring.rotation.x=Math.PI/2;ring.position.set(x,.02,0);S1.add(ring);c.userData.ring=ring;
+  }
+  return {d,c,t,x,ghostC,ghostT,beacon}});
+tag('day 4–5 · Android build 7.4.1',new THREE.Vector3((3.5-13.5)*.82,6.4,0),'srm','#ff8a95');
+tag('day 1',new THREE.Vector3(-13.5*.82,-.5,1),'hero');tag('day 28',new THREE.Vector3(13.5*.82,-.5,1),'hero');
+
+/* station 2: forest plot at x=40 */
+const S2=new THREE.Group();S2.position.set(40,0,0);scene.add(S2);
+const wall=new THREE.Mesh(new THREE.PlaneGeometry(.06,9),glow('#ffffff',.9));/*zero wall*/wall.position.set(0,4.5,0);S2.add(wall);
+const wallGlow=new THREE.Mesh(new THREE.PlaneGeometry(1.4,9),new THREE.MeshBasicMaterial({color:'#4fd1ff',transparent:true,opacity:.07,depthWrite:false}));wallGlow.position.set(0,4.5,-.01);S2.add(wallGlow);
+const XS=.33; // units per 1% relative change
+const rel=(m,v)=>v/m.control_mean;
+const ROWS=[P,sec.annual_share_of_payers,sec.first_payment_revenue_per_visitor,sec.paid_conversion,gr.refund_rate_7d,gr.checkout_error_rate,sec.checkout_starts_per_pricing_view,sec.learning_sessions_per_visitor];
+const rods=ROWS.map((m,i)=>{const y=8-i*1.0;const lo=rel(m,m.ci_low)*100,hi=rel(m,m.ci_high)*100,pt=m.rel_lift*100;
+  const cap=v=>Math.max(-14,Math.min(14,v));
+  const col=lo>0?COL.ok:hi<0?COL.b:COL.w;
+  const len=(cap(hi)-cap(lo))*XS;
+  const rod=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,1,12),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.9}));rod.rotation.z=Math.PI/2;rod.position.set((cap(lo)+cap(hi))/2*XS,y,0);rod.scale.y=.001;rod.userData.len=Math.max(.05,len);S2.add(rod);
+  const dot=new THREE.Mesh(new THREE.SphereGeometry(i===0?.24:.16,20,14),new THREE.MeshStandardMaterial({color:'#fff',emissive:col,emissiveIntensity:1.2}));dot.position.set(cap(pt)*XS,y,0);S2.add(dot);
+  const off=hi>14?' →':'';
+  const tg=tag(`${NAMES[m.metric]} <b style="color:#${col.getHexString()}">${pt>0?'+':''}${pt.toFixed(1)}%${off}</b>`,new THREE.Vector3(Math.min(cap(lo)*XS,0)-.5,y,0).add(S2.position),'primary');tg.d.style.transform='translate(-100%,-50%)';
+  return {rod,dot,i}});
+tag('0',new THREE.Vector3(0,-.4,0).add(S2.position),'primary');
+
+/* station 3: guardrail dials at x=80 */
+const S3g=new THREE.Group();S3g.position.set(80,0,0);scene.add(S3g);
+const dials=G.map((g,i)=>{const grp=new THREE.Group();grp.position.set((i-1)*4.2,3.4,0);S3g.add(grp);
+  // dial spans 0..1.5x margin across 180deg; safe zone 0..margin
+  const A0=Math.PI,span=Math.PI;
+  const arc=(from,to,col,r=1.6)=>{const m=new THREE.Mesh(new THREE.TorusGeometry(r,.09,10,64,span*(to-from)),glow(col,.9));m.rotation.z=A0-span*to;grp.add(m);return m};
+  arc(0,2/3,'#46e0a0');arc(2/3,1,'#ff5d6c');
+  const ticks=new THREE.Mesh(new THREE.TorusGeometry(1.95,.012,6,64,Math.PI),glow('#3b4573'));grp.add(ticks);
+  const needle=new THREE.Mesh(new THREE.BoxGeometry(1.7,.06,.06),new THREE.MeshStandardMaterial({color:'#fff',emissive:g.status==='PASS'?'#46e0a0':'#ffb547',emissiveIntensity:1.4}));needle.geometry.translate(.85,0,0);grp.add(needle);
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.12,24),new THREE.MeshStandardMaterial({color:'#1b2550',metalness:.8,roughness:.3}));hub.rotation.x=Math.PI/2;grp.add(hub);
+  const frac=Math.abs(g.worst/g.margin)/1.5; // 1/1.5 = margin line
+  needle.rotation.z=Math.PI; needle.userData.target=Math.PI-span*frac;
+  tag(`${g.label}<br><b style="color:${g.status==='PASS'?'#46e0a0':'#ffb547'}">${g.show(g.worst)}</b> vs limit ${g.unit==='rel'?pct(g.margin,0):'+'+(g.margin*100).toFixed(1)+' pts'}`,new THREE.Vector3((i-1)*4.2,2.2,0).add(S3g.position),'guard');
+  return {needle,g}});
+
+/* station 4: tiers at x=120 */
+const S4=new THREE.Group();S4.position.set(120,0,0);scene.add(S4);
+const floorGlass=new THREE.Mesh(new THREE.BoxGeometry(12,.08,5),new THREE.MeshStandardMaterial({color:'#1c2a5c',transparent:true,opacity:.55,emissive:'#14204a'}));floorGlass.position.y=3;S4.add(floorGlass);
+const tierCols=TIERS.map((x,i)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(1.8,1,1.8),new THREE.MeshStandardMaterial({color:'#fff',emissive:'#46e0a0',emissiveIntensity:.8,transparent:true,opacity:.9}));m.position.set((i-1)*3.6,3,0);S4.add(m);
+  const plate=new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.4,.05,40),glow('#4fd1ff',.25));plate.position.set((i-1)*3.6,3.06,0);S4.add(plate);
+  const t=tag('',new THREE.Vector3((i-1)*3.6,0,1.4).add(S4.position),'tiers');return {m,x,t}});
+
+/* station 5: peeking at x=160 */
+const S5=new THREE.Group();S5.position.set(160,0,0);scene.add(S5);
+const LX=i=>(i/(K-1)-.5)*14, ZY=z=>.6+z*.62;
+const obfPts=[];for(let k=1;k<=K;k++)obfPts.push(new THREE.Vector3(LX(k-1),ZY(Math.min(obfz(k),12)),0));
+const ribbon=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(obfPts),200,.09,8),new THREE.MeshStandardMaterial({color:'#b493ff',emissive:'#b493ff',emissiveIntensity:1.1}));S5.add(ribbon);
+const naiveLine=new THREE.Mesh(new THREE.BoxGeometry(14,.05,.05),glow('#ff5d6c',.9));naiveLine.position.set(0,ZY(1.96),0);S5.add(naiveLine);
+tag('naive line |z| = 1.96',new THREE.Vector3(8.6,ZY(1.96),0).add(S5.position),'peek','#ff8a95');
+tag('O\'Brien-Fleming',new THREE.Vector3(-5.4,ZY(9.2),0).add(S5.position),'peek','#c9b2ff');
+const walks=[];let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-9))*Math.cos(2*Math.PI*rnd());
+for(let w=0;w<14;w++){let s=0;const pts=[];for(let k=1;k<=K;k++){s+=gauss();pts.push(new THREE.Vector3(LX(k-1),ZY(Math.abs(s/Math.sqrt(k))),(w-7)*.12))}
+  const crossed=pts.some((p,k)=>(p.y-.6)/.62>1.96);
+  const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:crossed?'#ff8a95':'#5a6aa8',transparent:true,opacity:.75}));S5.add(l);walks.push(l)}
+const lookBar=new THREE.Mesh(new THREE.BoxGeometry(.05,9,.05),glow('#ffffff',.6));lookBar.position.y=4.5;S5.add(lookBar);
+const lookDot=new THREE.Mesh(new THREE.SphereGeometry(.2,16,12),new THREE.MeshBasicMaterial({color:'#fff'}));S5.add(lookDot);
+
+/* stars */
+const sg=new THREE.BufferGeometry(),sp=[];for(let i=0;i<1800;i++)sp.push(Math.random()*320-60,Math.random()*60+4,Math.random()*-120+20);sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:'#8fa6ff',size:.12,transparent:true,opacity:.6})));
+
+/* cameras */
+const SH={hero:[[-20,9,20],[-15,2,0]],srm:[[-9,5.5,10],[-3,2.5,0]],primary:[[38,4.5,17],[42.6,4.2,0]],guard:[[79.5,3.4,23],[82.6,3.2,0]],tiers:[[118,8,16],[122.4,2.4,0]],peek:[[158,5,21],[164,4.2,0]],trust:[[-3,11,22],[4.5,2,0]],verdict:[[80,40,82],[80,0,0]]};
+const cp=new THREE.Vector3(...SH.hero[0]),ct=new THREE.Vector3(...SH.hero[1]),tp=new THREE.Vector3(),tt=new THREE.Vector3();
+let mx=0,my=0;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5},{passive:true});
+function resize(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=innerWidth<900?62:42;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+const V3=new THREE.Vector3();let last=performance.now(),T=0;
+function frame(){const now=performance.now();const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;T+=dt;
+  const sh=SH[S3.mode]||SH.hero;
+  const fd=(S3.mode==='trust'||S3.mode==='verdict')?.004:.028;scene.fog.density+=(fd-scene.fog.density)*Math.min(1,dt*2);
+  document.body.classList.toggle('athero',S3.mode==='hero');const mob=innerWidth<900;
+  tp.set(...sh[0]);tt.set(...sh[1]);if(mob){tt.x-= (sh[1][0]-sh[0][0])*.25;tp.y+=2}
+  tp.x+=mx*1.4;tp.y-=my;cp.lerp(tp,Math.min(1,dt*1.5));ct.lerp(tt,Math.min(1,dt*1.5));cam.position.copy(cp);cam.lookAt(ct);
+  const k=Math.min(1,dt*3);
+  towers.forEach((w,i)=>{const d=w.d;const ex=S3.excluded&&(d.day===4||d.day===5);
+    const hc=(ex?d.c-d.ac:d.c)*H,ht=(ex?d.t-d.at:d.t)*H;
+    const grow=Math.min(1,Math.max(0,T*1.2-i*.04));
+    w.c.scale.y+=(hc*grow-w.c.scale.y)*k;w.t.scale.y+=(ht*grow-w.t.scale.y)*k;
+    w.c.userData.cap.position.y=w.c.scale.y;w.t.userData.cap.position.y=w.t.scale.y;
+    if(w.beacon){const on=S3.mode==='srm'||S3.mode==='hero';w.beacon.intensity=(on&&!S3.excluded)?8+Math.sin(T*6)*6:0;
+      w.c.userData.ring.material.opacity=on?(S3.excluded?.15:.5+Math.sin(T*6)*.4):0;
+      const go=S3.excluded?.5:0;w.ghostC.material.opacity+=(go-w.ghostC.material.opacity)*k;w.ghostT.material.opacity+=(go-w.ghostT.material.opacity)*k;
+      w.t.material.emissive.set(S3.excluded?'#b493ff':(Math.sin(T*6)>0?'#ff5d6c':'#b493ff'))}
+  });
+  const pOn=S3.mode==='primary'||S3.mode==='trust'||S3.mode==='verdict';
+  rods.forEach(r=>{const t=pOn?r.rod.userData.len:.001;r.rod.scale.y+=(t-r.rod.scale.y)*Math.min(1,dt*(2+r.i*.4))});
+  const gOn=S3.mode==='guard'||S3.mode==='trust'||S3.mode==='verdict';
+  dials.forEach((d,i)=>{const tg=gOn?d.needle.userData.target+(reduce?0:Math.sin(T*7+i)*.015):Math.PI;d.needle.rotation.z+=(tg-d.needle.rotation.z)*Math.min(1,dt*2.2)});
+  const tOn=S3.mode==='tiers'||S3.mode==='trust'||S3.mode==='verdict';
+  tierCols.forEach(c=>{const s=c.x[S3.tierMode];const v=s.rel_lift*100;const h=tOn?Math.abs(v)*.32:.01;
+    c.m.scale.y+=(h-c.m.scale.y)*k;c.m.position.y=3+(v>=0?1:-1)*c.m.scale.y/2;c.m.material.emissive.set(v>=0?'#46e0a0':'#ff5d6c');
+    c.t.pos.y=v>=0?3+c.m.scale.y+.6:3-c.m.scale.y-.6;c.t.d.innerHTML=`Tier ${c.x.t} <b style="color:${v>=0?'#46e0a0':'#ff8a95'}">${v>0?'+':''}${v.toFixed(1)}%</b>`});
+  const lk=S3.look;lookBar.position.x=LX(lk-1);lookDot.position.set(LX(lk-1),ZY(Math.min(obfz(lk),12)),0);
+  S1.rotation.y=Math.sin(T*.15)*.05;
+  // tags
+  TAG.forEach(t=>{const vis=t.group===S3.mode||(t.group==='hero'&&S3.mode==='srm');V3.copy(t.pos).project(cam);
+    t.d.style.left=((V3.x+1)/2*innerWidth)+'px';t.d.style.top=((1-V3.y)/2*innerHeight)+'px';t.d.classList.toggle('show',vis&&V3.z<1&&!mob)});
+  R.render(scene,cam)}
+R.setAnimationLoop(frame);setInterval(()=>{if(performance.now()-last>200)frame()},120);
+}
+look();
+</script>
+</body>
+</html>
