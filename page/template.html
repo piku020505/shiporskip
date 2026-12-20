@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShipOrSkip · the readout of a pricing test that almost fooled everyone</title>
+<meta name="description" content="A 514,919-visitor pricing experiment, read the careful way: a broken Android build, a real revenue win, two guardrails at risk, and a Tier-3 city problem.">
+<meta property="og:title" content="ShipOrSkip · should the Annual plan be the default?">
+<meta property="og:description" content="+6.6% revenue per visitor, a sample-ratio alarm, two guardrails at risk. Ship, skip, or ship with conditions?">
+<meta property="og:image" content="https://raw.githubusercontent.com/piku020505/piku020505/main/assets/02-shiporskip.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Inter+Tight:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070b18;--ink:#e8ecff;--mute:#8d96bd;--line:rgba(140,160,255,.18);--c:#4fd1ff;--t:#b493ff;--ok:#46e0a0;--warn:#ffb547;--bad:#ff5d6c;--card:rgba(12,18,40,.78)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.6 'Inter Tight',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#scene{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;display:block}
+.scan{position:fixed;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px);mix-blend-mode:screen}
+.vign{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 40% 50%,transparent 45%,rgba(3,5,12,.75))}
+.mono{font-family:'IBM Plex Mono',monospace}
+header{position:fixed;top:0;left:0;right:0;z-index:30;display:flex;justify-content:space-between;align-items:center;padding:16px 28px;font:500 12.5px 'IBM Plex Mono',monospace;letter-spacing:.04em}
+header a{color:var(--ink);text-decoration:none}
+header .logo{display:flex;align-items:center;gap:10px;font-family:Unbounded;font-weight:700;letter-spacing:0;font-size:14px}
+header .logo i{width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,var(--c),var(--t));box-shadow:0 0 14px var(--c)}
+header nav{display:flex;gap:18px}
+header nav a{color:var(--mute)}
+header nav a:hover{color:var(--ink)}
+
+/* gate checklist */
+#gates{position:fixed;left:28px;top:50%;transform:translateY(-50%);z-index:20;font:500 12px 'IBM Plex Mono',monospace;color:var(--mute);width:210px}
+#gates .h{letter-spacing:.14em;text-transform:uppercase;font-size:10.5px;margin-bottom:12px;color:#6c76a3}
+body.athero #gates{opacity:0;pointer-events:none}
+#gates{transition:opacity .5s}
+#gates a{display:flex;align-items:center;gap:10px;padding:7px 0;color:inherit;text-decoration:none;transition:.3s}
+#gates a .b{width:16px;height:16px;border-radius:4px;border:1.5px solid #3b4573;display:grid;place-items:center;font-size:10px;transition:.3s}
+#gates a.on{color:var(--ink)}
+#gates a.on .b{border-color:var(--c);box-shadow:0 0 10px rgba(79,209,255,.5)}
+#gates a.done .b{background:var(--ok);border-color:var(--ok);color:#06231a}
+#gates a.warn .b{background:var(--warn);border-color:var(--warn);color:#2a1a00}
+#gates a.bad .b{background:var(--bad);border-color:var(--bad);color:#2a0007}
+
+main{position:relative;z-index:10}
+section{min-height:100vh;display:flex;align-items:center;justify-content:flex-end;padding:100px 5vw 80px}
+.card{width:min(480px,100%);background:var(--card);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 0 0 1px rgba(79,209,255,.05),0 40px 80px -40px rgba(0,0,0,.9);overflow:hidden;opacity:0;transform:translateX(40px);transition:opacity .8s,transform .8s cubic-bezier(.2,.8,.2,1)}
+section.in .card{opacity:1;transform:none}
+.card .bar{display:flex;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line);font:500 11px 'IBM Plex Mono',monospace;color:var(--mute);letter-spacing:.06em;text-transform:uppercase}
+.card .bar .st{display:flex;gap:6px;align-items:center}
+.card .bar .st:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.card .body{padding:24px 24px 22px}
+h1,h2{font-family:Unbounded,sans-serif;font-weight:700;line-height:1.08;margin:0 0 14px;letter-spacing:-.01em}
+h2{font-size:clamp(24px,2.5vw,32px)}
+p{margin:0 0 12px;color:#c3c9e8}
+.small{font-size:12.5px;color:var(--mute)}
+.hl-c{color:var(--c)}.hl-t{color:var(--t)}.hl-ok{color:var(--ok)}.hl-w{color:var(--warn)}.hl-b{color:var(--bad)}
+button.act{font:600 13px 'IBM Plex Mono',monospace;color:#04121a;background:var(--c);border:none;border-radius:10px;padding:11px 16px;cursor:pointer;box-shadow:0 0 22px rgba(79,209,255,.35);transition:.2s;margin:6px 0 10px}
+button.act:hover{transform:translateY(-1px)}
+button.act[disabled]{background:#24304f;color:var(--mute);box-shadow:none;cursor:default}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.kv div{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(255,255,255,.02)}
+.kv b{display:block;font:700 24px/1.1 Unbounded;margin-bottom:4px}
+.kv span{font-size:12px;color:var(--mute)}
+.tbl{width:100%;border-collapse:collapse;font:12.5px 'IBM Plex Mono',monospace;margin:8px 0}
+.tbl td{padding:7px 4px;border-bottom:1px solid var(--line)}
+.tbl td:last-child{text-align:right}
+.tbl tr.x td{color:var(--bad)}
+.tbl tr.gone td{text-decoration:line-through;opacity:.45}
+.seg{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.seg button{font:500 12.5px 'IBM Plex Mono',monospace;background:transparent;border:1px solid #3b4573;color:var(--ink);border-radius:999px;padding:7px 12px;cursor:pointer}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.range{margin:12px 0}
+.range input{width:100%;accent-color:var(--t)}
+.range .l{display:flex;justify-content:space-between;font:12px 'IBM Plex Mono',monospace;color:var(--mute)}
+
+/* hero */
+#hero{justify-content:flex-start;align-items:flex-end;padding-bottom:12vh}
+#hero .wrap{max-width:820px;margin-left:min(240px,14vw)}
+#hero h1{font-size:clamp(34px,5vw,72px);font-weight:900}
+#hero h1 span{background:linear-gradient(90deg,var(--c),var(--t));-webkit-background-clip:text;background-clip:text;color:transparent}
+#hero .lede{font-size:18px;max-width:560px;color:#c3c9e8}
+.tag{display:inline-flex;gap:10px;align-items:center;font:500 11.5px 'IBM Plex Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin-bottom:18px}
+.tag b{color:var(--bg);background:var(--warn);padding:3px 8px;border-radius:5px;font-weight:600;animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.45}}
+.legend{display:flex;gap:18px;font:12px 'IBM Plex Mono',monospace;color:var(--mute);margin-top:18px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.hint{font:12px 'IBM Plex Mono',monospace;color:var(--mute);margin-top:22px}
+
+/* labels over 3D */
+#tags{position:fixed;inset:0;pointer-events:none;z-index:5}
+#tags div{position:absolute;transform:translate(-50%,-50%);font:500 11px 'IBM Plex Mono',monospace;color:var(--ink);white-space:nowrap;opacity:0;transition:opacity .4s;text-shadow:0 0 6px #000,0 0 2px #000}
+#tags div.show{opacity:1}
+
+/* verdict */
+#verdict{justify-content:center}
+#verdict .card{width:min(980px,100%)}
+.stamp{font:900 clamp(30px,5vw,64px)/1 Unbounded;color:var(--warn);border:4px solid var(--warn);display:inline-block;padding:14px 20px;border-radius:12px;transform:rotate(-3deg) scale(1.6);opacity:0;transition:transform .6s cubic-bezier(.3,1.6,.5,1),opacity .3s;text-shadow:0 0 24px rgba(255,181,71,.5);box-shadow:0 0 40px rgba(255,181,71,.25) inset}
+section.in .stamp{transform:rotate(-3deg) scale(1);opacity:1;transition-delay:.4s}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:22px}
+.cond{list-style:none;padding:0;margin:0;counter-reset:c}
+.cond li{counter-increment:c;padding:10px 0 10px 36px;position:relative;border-bottom:1px solid var(--line);font-size:14px;color:#c3c9e8}
+.cond li:before{content:counter(c,decimal-leading-zero);position:absolute;left:0;top:10px;font:600 12px 'IBM Plex Mono',monospace;color:var(--warn)}
+.links a{display:flex;justify-content:space-between;padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;color:var(--ink);text-decoration:none;font:500 13px 'IBM Plex Mono',monospace;transition:.2s}
+.links a:hover{border-color:var(--c);box-shadow:0 0 18px rgba(79,209,255,.2)}
+footer{position:relative;z-index:10;text-align:center;font:12px 'IBM Plex Mono',monospace;color:var(--mute);padding:10px 20px 40px}
+footer a{color:var(--mute)}
+.nogl body{background:radial-gradient(circle at 30% 40%,#1a2450,var(--bg) 60%)}
+@media (max-width:900px){
+  #gates,header nav{display:none}
+  section{justify-content:center;align-items:flex-end;padding:90px 14px 60px}
+  #hero .wrap{margin-left:0}
+  .cols{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}}
+</style>
+</head>
+<body class="athero">
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="scan"></div><div class="vign"></div>
+<header>
+  <a class="logo" href="#hero"><i></i>ShipOrSkip</a>
+  <nav><a href="#srm">SRM</a><a href="#primary">Results</a><a href="#guard">Guardrails</a><a href="#tiers">Tiers</a><a href="#peek">Peeking</a><a href="explorer.html">Explorer</a><a href="https://github.com/piku020505/shiporskip">GitHub ↗</a></nav>
+</header>
+<div id="gates"><div class="h">Readout gates</div></div>
+<div id="tags"></div>
+
+<main>
+<section id="hero" data-gate="">
+  <div class="wrap">
+    <div class="tag"><b>Readout</b> Pricing experiment · 28 days · simulated data</div>
+    <h1>Annual plan as the default made <span>₹4.48 more per visitor.</span> Ship it?</h1>
+    <p class="lede">Padho, an exam-prep app, pre-selected the ₹1,999 Annual plan instead of ₹299 Monthly for half of <b id="nraw"></b> visitors. Each pair of towers behind this text is one day of the test. Something is already wrong in there.</p>
+    <div class="legend"><span><i style="background:var(--c)"></i>control (Monthly first)</span><span><i style="background:var(--t)"></i>treatment (Annual first)</span></div>
+    <div class="hint">↓ scroll through the gates</div>
+  </div>
+</section>
+
+<section id="srm" data-gate="0">
+  <div class="card"><div class="bar"><span>Gate 1 · data quality</span><span class="st hl-b" id="srmst">SRM detected</span></div><div class="body">
+    <h2>The split is off, and the engine <span class="hl-b">refuses to read results</span></h2>
+    <p>A 50/50 test came back <b id="rawshare"></b> treatment. A χ² test puts the odds of that by chance at p = <b id="rawp"></b>. Look at days 4 and 5: treatment collapses to about 42%, and only on Android.</p>
+    <table class="tbl" id="srmtbl"></table>
+    <p class="small">Cause: Android build 7.4.1 stopped sending the treatment exposure event. Those visitors have to go from <b>both</b> arms, or the comparison is biased.</p>
+    <button class="act" id="exclude">Exclude Android, days 4–5, both arms</button>
+    <p class="small" id="srmafter"></p>
+  </div></div>
+</section>
+
+<section id="primary" data-gate="1">
+  <div class="card"><div class="bar"><span>Gate 2 · primary metric</span><span class="st hl-ok">Win</span></div><div class="body">
+    <h2>Projected 12-month revenue per visitor: <span class="hl-ok" id="prim"></span></h2>
+    <p>Each rod in the scene is a metric's 95% confidence interval for the relative change. The bright wall is zero. A rod that doesn't touch the wall is a clear move.</p>
+    <div class="kv"><div><b class="hl-c" id="pc"></b><span>control, per visitor</span></div><div><b class="hl-t" id="pt"></b><span>treatment, per visitor</span></div></div>
+    <p class="small">Why not first-payment revenue? It jumps <b id="fp"></b> because Annual collects ₹1,999 up front, which overstates the win. The annual share of payers went from <b id="as"></b>. That's the mechanism.</p>
+  </div></div>
+</section>
+
+<section id="guard" data-gate="2">
+  <div class="card"><div class="bar"><span>Gate 3 · guardrails</span><span class="st hl-w">2 at risk</span></div><div class="body">
+    <h2>Two guardrails <span class="hl-w">can't rule out harm</span></h2>
+    <p>Each guardrail is a non-inferiority check: the worst plausible value (the far end of the confidence interval) must stay inside the margin. The needles sit on that worst case.</p>
+    <table class="tbl" id="gtbl"></table>
+    <p class="small">Neither one is proven harmful. Neither can be ruled out either, so a straight "ship" is off the table.</p>
+  </div></div>
+</section>
+
+<section id="tiers" data-gate="3">
+  <div class="card"><div class="bar"><span>Gate 4 · segments</span><span class="st hl-b">Tier 3 hurts</span></div><div class="body">
+    <h2>Tier-3 cities <span class="hl-b">walk away from ₹1,999</span></h2>
+    <p>Revenue per visitor by city tier, with Benjamini-Hochberg correction across all 16 segment tests. Tier 3 drops below the floor.</p>
+    <div class="seg" id="tierpick"><button data-m="rev" class="on">12-month revenue</button><button data-m="conv">Paid conversion</button></div>
+    <table class="tbl" id="ttbl"></table>
+    <p>Rollout options, per 100K pricing-page visitors (projected 12-month revenue):</p>
+    <div class="kv"><div><b>₹4.5 lakh</b><span>full rollout (+₹4.48 per visitor)</span></div><div><b class="hl-ok">₹5.9 lakh</b><span>Tier 1 and 2 only (+₹5.87 per visitor), about 31% more</span></div></div>
+  </div></div>
+</section>
+
+<section id="peek" data-gate="4">
+  <div class="card"><div class="bar"><span>Gate 5 · peeking</span><span class="st hl-ok">Handled</span></div><div class="body">
+    <h2>Checking every day <span class="hl-t">needs a moving finish line</span></h2>
+    <p>If a PM checks the dashboard all 28 days and stops at the first p &lt; 0.05, an A/A test with no real effect "wins" <b class="hl-b" id="naive"></b> of the time. The O'Brien-Fleming boundary (the violet ribbon) starts very strict and relaxes to <b id="obf2"></b> on the last day, which brings that down to <b class="hl-ok" id="obf"></b>.</p>
+    <div class="range"><input type="range" id="look" min="1" max="28" value="7" aria-label="Day of the test"><div class="l"><span>day <b id="lookd">7</b></span><span>|z| needed to stop: <b id="lookz" class="hl-t"></b> vs 1.96 naive</span></div></div>
+    <p class="small">The thin lines are random A/A walks drawn in your browser, just to show the idea. The rates above come from 1,000+ simulations in the repo.</p>
+  </div></div>
+</section>
+
+<section id="trust" data-gate="5">
+  <div class="card"><div class="bar"><span>Gate 6 · can the engine be trusted?</span><span class="st hl-ok">Validated</span></div><div class="body">
+    <h2>The engine was tested on <span class="hl-c">1,000 fake experiments</span> first</h2>
+    <p>The data was simulated with known answers (a planted Android bug, a real revenue lift, a Tier-3 drop), so the engine could be checked for whether it finds them.</p>
+    <table class="tbl" id="vtbl"></table>
+  </div></div>
+</section>
+
+<section id="verdict" data-gate="6">
+  <div class="card"><div class="bar"><span>Verdict</span><span class="st hl-w">Conditional</span></div><div class="body">
+    <div class="stamp">SHIP WITH CONDITIONS</div>
+    <div class="cols">
+      <div>
+        <p style="font-size:16px">Roll out to Tier-1 and Tier-2 cities. Keep Monthly as the default in Tier 3.</p>
+        <ol class="cond">
+          <li>Confirm the segment finding with a 2-week test in Tier 1 and 2, with conversion and refunds as pre-registered guardrails.</li>
+          <li>Watch refunds weekly for 8 weeks and roll back if they rise by more than 1 pt.</li>
+          <li>For Tier 3, test a cheaper annual or a quarterly plan instead of ₹1,999.</li>
+          <li>Add a daily SRM alert so a broken build is caught on day 1.</li>
+        </ol>
+      </div>
+      <div class="links">
+        <a href="explorer.html">Open the full explorer <span>→</span></a>
+        <a href="https://github.com/piku020505/shiporskip/blob/main/docs/launch_recommendation.md">Launch recommendation <span>↗</span></a>
+        <a href="https://github.com/piku020505/shiporskip/blob/main/outputs/decision_memo.md">Auto-generated decision memo <span>↗</span></a>
+        <a href="https://github.com/piku020505/shiporskip">Engine, tests and code <span>↗</span></a>
+        <p class="small">Built by Pravin Kumar Mahato. Python, NumPy, SciPy, pandas. Every number on this page is read from <code>outputs/</code> and the case-study data at build time.</p>
+      </div>
+    </div>
+  </div></div>
+</section>
+</main>
+<footer>ShipOrSkip · simulated experiment, real method · <a href="https://github.com/piku020505">github.com/piku020505</a></footer>
+
+<script>const D=__DATA__;</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const $=s=>document.querySelector(s),fmt=n=>Math.round(n).toLocaleString('en-US'),pct=(x,d=1)=>(x*100).toFixed(d)+'%';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const A=D.a,V=D.v,P=A.primary;
+const sec=Object.fromEntries(A.secondary.map(s=>[s.metric,s])),gr=Object.fromEntries(A.guardrails.map(s=>[s.metric,s]));
+const NAMES={projected_12m_revenue_per_visitor:'12-month revenue / visitor',paid_conversion:'Paid conversion',annual_share_of_payers:'Annual share of payers',first_payment_revenue_per_visitor:'First-payment revenue',checkout_starts_per_pricing_view:'Checkout starts / view',learning_sessions_per_visitor:'Learning sessions',refund_rate_7d:'7-day refund rate',checkout_error_rate:'Checkout error rate'};
+
+/* ---------- text ---------- */
+$('#nraw').textContent=fmt(A.n_rows_raw);
+$('#rawshare').textContent=pct(A.srm.observed_share_treatment,2);
+$('#rawp').textContent=A.srm.p_value.toExponential(1).replace('e-',' × 10⁻').replace(/⁻(\d)$/,(m,d)=>'⁻'+'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+$('#srmtbl').innerHTML='<tr><td>slice</td><td>control</td><td>treatment</td><td>treat. share</td></tr>'+A.srm_drilldown.slice(0,3).map(r=>`<tr class="x"><td>${r.dimension==='assign_day'?'day '+r.value:r.value}</td><td>${fmt(r.n_control)}</td><td>${fmt(r.n_treatment)}</td><td>${pct(r.share_treatment)}</td></tr>`).join('');
+$('#prim').textContent='+'+pct(P.rel_lift);
+$('#pc').textContent='₹'+P.control_mean.toFixed(2);$('#pt').textContent='₹'+P.treatment_mean.toFixed(2);
+$('#fp').textContent='+'+pct(sec.first_payment_revenue_per_visitor.rel_lift);
+$('#as').textContent=pct(sec.annual_share_of_payers.control_mean)+' to '+pct(sec.annual_share_of_payers.treatment_mean);
+// guardrails: worst plausible value vs margin
+const G=[
+ {k:'paid_conversion',label:'Paid conversion',worst:gr.paid_conversion.ci_low/gr.paid_conversion.control_mean,margin:-.05,unit:'rel',show:v=>pct(v)},
+ {k:'refund_rate_7d',label:'7-day refunds',worst:gr.refund_rate_7d.ci_high,margin:.01,unit:'pp',show:v=>'+'+(v*100).toFixed(2)+' pts'},
+ {k:'checkout_error_rate',label:'Checkout errors',worst:gr.checkout_error_rate.ci_high,margin:.005,unit:'pp',show:v=>'+'+(v*100).toFixed(2)+' pts'}];
+G.forEach(g=>g.status=gr[g.k].status);
+$('#gtbl').innerHTML='<tr><td>guardrail</td><td>worst case</td><td>limit</td><td>status</td></tr>'+G.map(g=>`<tr><td>${g.label}</td><td>${g.show(g.worst)}</td><td>${g.unit==='rel'?pct(g.margin,0):'+'+(g.margin*100).toFixed(1)+' pts'}</td><td class="${g.status==='PASS'?'hl-ok':'hl-w'}">${g.status==='PASS'?'pass':'at risk'}</td></tr>`).join('');
+const TIERS=['1','2','3'].map(t=>({t,rev:A.segments.find(s=>s.dimension==='city_tier'&&s.segment===t&&s.metric==='projected_12m_revenue_per_visitor'),conv:A.segments.find(s=>s.dimension==='city_tier'&&s.segment===t&&s.metric==='paid_conversion')}));
+let tierMode='rev';
+function drawTiers(){$('#ttbl').innerHTML='<tr><td>city tier</td><td>change</td><td>95% CI</td><td>significant*</td></tr>'+TIERS.map(x=>{const s=x[tierMode],l=s.rel_lift;
+  return `<tr><td>Tier ${x.t}</td><td class="${l<0?'hl-b':'hl-ok'}">${l>0?'+':''}${pct(l)}</td><td>${pct(s.ci_low/s.control_mean)} to ${pct(s.ci_high/s.control_mean)}</td><td>${s.significant_after_fdr?'yes':'no'}</td></tr>`}).join('')+'<tr><td colspan="4" class="small" style="text-align:left">* after Benjamini-Hochberg correction</td></tr>'}
+$('#tierpick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tierMode=b.dataset.m;document.querySelectorAll('#tierpick button').forEach(x=>x.classList.toggle('on',x===b));drawTiers();S3.tierMode=tierMode});
+drawTiers();
+$('#naive').textContent=pct(V.peeking_fpr_naive);$('#obf').textContent=pct(V.peeking_fpr_obrien_fleming);$('#obf2').textContent=V.obf_final_look_z.toFixed(2);
+const K=V.peeking_looks,c0=V.obf_final_look_z,obfz=k=>c0*Math.sqrt(K/k);
+function look(){const k=+$('#look').value;$('#lookd').textContent=k;$('#lookz').textContent=obfz(k).toFixed(2);S3.look=k}
+$('#look').addEventListener('input',look);
+$('#vtbl').innerHTML=[
+ ['A/A false positives, conversion',pct(V.aa_fpr_conversion),'target 5%'],
+ ['A/A false positives, revenue',pct(V.aa_fpr_revenue),'target 5%'],
+ ['Ratio metric, naive test',pct(V.aa_fpr_ratio_naive),'too many'],
+ ['Ratio metric, delta method',pct(V.aa_fpr_ratio_delta),'fixed'],
+ ['Users per arm for a 2% MDE, raw',fmt(V.n_per_arm_sessions_mde_2pct_raw),''],
+ ['Same, with CUPED',fmt(V.n_per_arm_sessions_mde_2pct_cuped),'about half']
+].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="small">${r[2]}</td></tr>`).join('');
+
+/* gates + scroll */
+const secs=[...document.querySelectorAll('main section')];
+const GATES=[['Sample ratio','bad'],['Primary metric','done'],['Guardrails','warn'],['Segments','bad'],['Peeking','done'],['Validation','done'],['Verdict','warn']];
+$('#gates').innerHTML+=GATES.map((g,i)=>`<a href="#${secs[i+1].id}" data-i="${i}"><span class="b"></span>${g[0]}</a>`).join('');
+const gateEls=[...document.querySelectorAll('#gates a')];
+const S3={mode:'hero',excluded:false,tierMode:'rev',look:7};
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const s=e.target;s.classList.add('in');S3.mode=s.id;
+  const gi=s.dataset.gate===''?-1:+s.dataset.gate;
+  gateEls.forEach((a,i)=>{a.classList.toggle('on',i===gi);if(i<gi||(i===gi&&i>0)){a.classList.add(GATES[i][1]);a.querySelector('.b').textContent=GATES[i][1]==='done'?'✓':'!'}});
+  if(s.id==='primary'&&!S3.excluded)exclude();
+}),{threshold:.4});
+secs.forEach(s=>io.observe(s));
+function exclude(){if(S3.excluded)return;S3.excluded=true;const b=$('#exclude');b.disabled=true;b.textContent='Excluded from both arms';
+  $('#srmst').textContent='clean';$('#srmst').className='st hl-ok';
+  document.querySelectorAll('#srmtbl tr.x').forEach(r=>r.classList.add('gone'));
+  const s=A.srm_after_exclusion;$('#srmafter').innerHTML=`After exclusion: <b class="hl-ok">${pct(s.observed_share_treatment,2)}</b> treatment, p = ${s.p_value.toFixed(3)} (the gate needs p ≥ 0.001). <b>${fmt(A.n_analyzed)}</b> visitors left to analyse.`;
+  gateEls[0].classList.remove('bad');gateEls[0].classList.add('done');gateEls[0].querySelector('.b').textContent='✓';GATES[0][1]='done'}
+$('#exclude').addEventListener('click',exclude);
+
+/* ---------- 3D ---------- */
+let R;try{R=new THREE.WebGLRenderer({canvas:$('#scene'),antialias:true})}catch(e){document.documentElement.classList.add('nogl')}
+if(R){
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.toneMapping=THREE.ACESFilmicToneMapping;
+const scene=new THREE.Scene();const bg=new THREE.Color('#070b18');scene.background=bg;scene.fog=new THREE.FogExp2(bg,.028);
+const cam=new THREE.PerspectiveCamera(42,1,.1,300);
+scene.add(new THREE.HemisphereLight('#8fa6ff','#0a0f22',.9));
+const key=new THREE.DirectionalLight('#ffffff',1.6);key.position.set(5,12,8);scene.add(key);
+const glow=(c,o=1)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o});
+const COL={c:new THREE.Color('#4fd1ff'),t:new THREE.Color('#b493ff'),ok:new THREE.Color('#46e0a0'),w:new THREE.Color('#ffb547'),b:new THREE.Color('#ff5d6c')};
+// floor grid
+const grid=new THREE.GridHelper(400,200,'#22306a','#121a3c');grid.position.set(60,0,0);grid.material.transparent=true;grid.material.opacity=.55;scene.add(grid);
+const tags=$('#tags');const TAG=[];function tag(text,pos,group,cls=''){const d=document.createElement('div');d.innerHTML=text;if(cls)d.style.color=cls;tags.appendChild(d);const t={d,pos:pos.clone(),group};TAG.push(t);return t}
+
+/* station 1: 28 day towers */
+const S1=new THREE.Group();scene.add(S1);
+const boxG=new THREE.BoxGeometry(.42,1,.42);boxG.translate(0,.5,0);
+const maxN=Math.max(...D.days.map(d=>Math.max(d.c,d.t))),H=5.2/maxN;
+const towers=D.days.map((d,i)=>{const x=(i-13.5)*.82;
+  const mk=(n,col,z)=>{const m=new THREE.Mesh(boxG,new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.35,metalness:.3,roughness:.35,transparent:true,opacity:.92}));m.position.set(x,0,z);m.scale.y=.01;m.userData.h=n*H;S1.add(m);
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(.44,.04,.44),glow(col));cap.position.set(x,0,z);S1.add(cap);m.userData.cap=cap;return m};
+  const c=mk(d.c,COL.c,-.3),t=mk(d.t,COL.t,.3);
+  let ghostC,ghostT,beacon;
+  if(d.day===4||d.day===5){
+    const gm=()=>new THREE.Mesh(boxG,new THREE.MeshBasicMaterial({color:'#ff5d6c',wireframe:true,transparent:true,opacity:0}));
+    ghostC=gm();ghostT=gm();ghostC.position.set(x,(d.c-d.ac)*H,-.3);ghostT.position.set(x,(d.t-d.at)*H,.3);ghostC.scale.y=d.ac*H;ghostT.scale.y=d.at*H;S1.add(ghostC,ghostT);
+    beacon=new THREE.PointLight('#ff5d6c',0,6);beacon.position.set(x,6,0);S1.add(beacon);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(.55,.03,8,40),glow('#ff5d6c',.0));ring.rotation.x=Math.PI/2;ring.position.set(x,.02,0);S1.add(ring);c.userData.ring=ring;
+  }
+  return {d,c,t,x,ghostC,ghostT,beacon}});
+tag('day 4–5 · Android build 7.4.1',new THREE.Vector3((3.5-13.5)*.82,6.4,0),'srm','#ff8a95');
+tag('day 1',new THREE.Vector3(-13.5*.82,-.5,1),'hero');tag('day 28',new THREE.Vector3(13.5*.82,-.5,1),'hero');
+
+/* station 2: forest plot at x=40 */
+const S2=new THREE.Group();S2.position.set(40,0,0);scene.add(S2);
+const wall=new THREE.Mesh(new THREE.PlaneGeometry(.06,9),glow('#ffffff',.9));/*zero wall*/wall.position.set(0,4.5,0);S2.add(wall);
+const wallGlow=new THREE.Mesh(new THREE.PlaneGeometry(1.4,9),new THREE.MeshBasicMaterial({color:'#4fd1ff',transparent:true,opacity:.07,depthWrite:false}));wallGlow.position.set(0,4.5,-.01);S2.add(wallGlow);
+const XS=.33; // units per 1% relative change
+const rel=(m,v)=>v/m.control_mean;
+const ROWS=[P,sec.annual_share_of_payers,sec.first_payment_revenue_per_visitor,sec.paid_conversion,gr.refund_rate_7d,gr.checkout_error_rate,sec.checkout_starts_per_pricing_view,sec.learning_sessions_per_visitor];
+const rods=ROWS.map((m,i)=>{const y=8-i*1.0;const lo=rel(m,m.ci_low)*100,hi=rel(m,m.ci_high)*100,pt=m.rel_lift*100;
+  const cap=v=>Math.max(-14,Math.min(14,v));
+  const col=lo>0?COL.ok:hi<0?COL.b:COL.w;
+  const len=(cap(hi)-cap(lo))*XS;
+  const rod=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,1,12),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.9}));rod.rotation.z=Math.PI/2;rod.position.set((cap(lo)+cap(hi))/2*XS,y,0);rod.scale.y=.001;rod.userData.len=Math.max(.05,len);S2.add(rod);
+  const dot=new THREE.Mesh(new THREE.SphereGeometry(i===0?.24:.16,20,14),new THREE.MeshStandardMaterial({color:'#fff',emissive:col,emissiveIntensity:1.2}));dot.position.set(cap(pt)*XS,y,0);S2.add(dot);
+  const off=hi>14?' →':'';
+  const tg=tag(`${NAMES[m.metric]} <b style="color:#${col.getHexString()}">${pt>0?'+':''}${pt.toFixed(1)}%${off}</b>`,new THREE.Vector3(Math.min(cap(lo)*XS,0)-.5,y,0).add(S2.position),'primary');tg.d.style.transform='translate(-100%,-50%)';
+  return {rod,dot,i}});
+tag('0',new THREE.Vector3(0,-.4,0).add(S2.position),'primary');
+
+/* station 3: guardrail dials at x=80 */
+const S3g=new THREE.Group();S3g.position.set(80,0,0);scene.add(S3g);
+const dials=G.map((g,i)=>{const grp=new THREE.Group();grp.position.set((i-1)*4.2,3.4,0);S3g.add(grp);
+  // dial spans 0..1.5x margin across 180deg; safe zone 0..margin
+  const A0=Math.PI,span=Math.PI;
+  const arc=(from,to,col,r=1.6)=>{const m=new THREE.Mesh(new THREE.TorusGeometry(r,.09,10,64,span*(to-from)),glow(col,.9));m.rotation.z=A0-span*to;grp.add(m);return m};
+  arc(0,2/3,'#46e0a0');arc(2/3,1,'#ff5d6c');
+  const ticks=new THREE.Mesh(new THREE.TorusGeometry(1.95,.012,6,64,Math.PI),glow('#3b4573'));grp.add(ticks);
+  const needle=new THREE.Mesh(new THREE.BoxGeometry(1.7,.06,.06),new THREE.MeshStandardMaterial({color:'#fff',emissive:g.status==='PASS'?'#46e0a0':'#ffb547',emissiveIntensity:1.4}));needle.geometry.translate(.85,0,0);grp.add(needle);
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.12,24),new THREE.MeshStandardMaterial({color:'#1b2550',metalness:.8,roughness:.3}));hub.rotation.x=Math.PI/2;grp.add(hub);
+  const frac=Math.abs(g.worst/g.margin)/1.5; // 1/1.5 = margin line
+  needle.rotation.z=Math.PI; needle.userData.target=Math.PI-span*frac;
+  tag(`${g.label}<br><b style="color:${g.status==='PASS'?'#46e0a0':'#ffb547'}">${g.show(g.worst)}</b> vs limit ${g.unit==='rel'?pct(g.margin,0):'+'+(g.margin*100).toFixed(1)+' pts'}`,new THREE.Vector3((i-1)*4.2,2.2,0).add(S3g.position),'guard');
+  return {needle,g}});
+
+/* station 4: tiers at x=120 */
+const S4=new THREE.Group();S4.position.set(120,0,0);scene.add(S4);
+const floorGlass=new THREE.Mesh(new THREE.BoxGeometry(12,.08,5),new THREE.MeshStandardMaterial({color:'#1c2a5c',transparent:true,opacity:.55,emissive:'#14204a'}));floorGlass.position.y=3;S4.add(floorGlass);
+const tierCols=TIERS.map((x,i)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(1.8,1,1.8),new THREE.MeshStandardMaterial({color:'#fff',emissive:'#46e0a0',emissiveIntensity:.8,transparent:true,opacity:.9}));m.position.set((i-1)*3.6,3,0);S4.add(m);
+  const plate=new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.4,.05,40),glow('#4fd1ff',.25));plate.position.set((i-1)*3.6,3.06,0);S4.add(plate);
+  const t=tag('',new THREE.Vector3((i-1)*3.6,0,1.4).add(S4.position),'tiers');return {m,x,t}});
+
+/* station 5: peeking at x=160 */
+const S5=new THREE.Group();S5.position.set(160,0,0);scene.add(S5);
+const LX=i=>(i/(K-1)-.5)*14, ZY=z=>.6+z*.62;
+const obfPts=[];for(let k=1;k<=K;k++)obfPts.push(new THREE.Vector3(LX(k-1),ZY(Math.min(obfz(k),12)),0));
+const ribbon=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(obfPts),200,.09,8),new THREE.MeshStandardMaterial({color:'#b493ff',emissive:'#b493ff',emissiveIntensity:1.1}));S5.add(ribbon);
+const naiveLine=new THREE.Mesh(new THREE.BoxGeometry(14,.05,.05),glow('#ff5d6c',.9));naiveLine.position.set(0,ZY(1.96),0);S5.add(naiveLine);
+tag('naive line |z| = 1.96',new THREE.Vector3(8.6,ZY(1.96),0).add(S5.position),'peek','#ff8a95');
+tag('O\'Brien-Fleming',new THREE.Vector3(-5.4,ZY(9.2),0).add(S5.position),'peek','#c9b2ff');
+const walks=[];let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-9))*Math.cos(2*Math.PI*rnd());
+for(let w=0;w<14;w++){let s=0;const pts=[];for(let k=1;k<=K;k++){s+=gauss();pts.push(new THREE.Vector3(LX(k-1),ZY(Math.abs(s/Math.sqrt(k))),(w-7)*.12))}
+  const crossed=pts.some((p,k)=>(p.y-.6)/.62>1.96);
+  const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:crossed?'#ff8a95':'#5a6aa8',transparent:true,opacity:.75}));S5.add(l);walks.push(l)}
+const lookBar=new THREE.Mesh(new THREE.BoxGeometry(.05,9,.05),glow('#ffffff',.6));lookBar.position.y=4.5;S5.add(lookBar);
+const lookDot=new THREE.Mesh(new THREE.SphereGeometry(.2,16,12),new THREE.MeshBasicMaterial({color:'#fff'}));S5.add(lookDot);
+
+/* stars */
+const sg=new THREE.BufferGeometry(),sp=[];for(let i=0;i<1800;i++)sp.push(Math.random()*320-60,Math.random()*60+4,Math.random()*-120+20);sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:'#8fa6ff',size:.12,transparent:true,opacity:.6})));
+
+/* cameras */
+const SH={hero:[[-20,9,20],[-15,2,0]],srm:[[-9,5.5,10],[-3,2.5,0]],primary:[[38,4.5,17],[42.6,4.2,0]],guard:[[79.5,3.4,23],[82.6,3.2,0]],tiers:[[118,8,16],[122.4,2.4,0]],peek:[[158,5,21],[164,4.2,0]],trust:[[-3,11,22],[4.5,2,0]],verdict:[[80,40,82],[80,0,0]]};
+const cp=new THREE.Vector3(...SH.hero[0]),ct=new THREE.Vector3(...SH.hero[1]),tp=new THREE.Vector3(),tt=new THREE.Vector3();
+let mx=0,my=0;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5},{passive:true});
+function resize(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=innerWidth<900?62:42;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+const V3=new THREE.Vector3();let last=performance.now(),T=0;
+function frame(){const now=performance.now();const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;T+=dt;
+  const sh=SH[S3.mode]||SH.hero;
+  const fd=(S3.mode==='trust'||S3.mode==='verdict')?.004:.028;scene.fog.density+=(fd-scene.fog.density)*Math.min(1,dt*2);
+  document.body.classList.toggle('athero',S3.mode==='hero');const mob=innerWidth<900;
+  tp.set(...sh[0]);tt.set(...sh[1]);if(mob){tt.x-= (sh[1][0]-sh[0][0])*.25;tp.y+=2}
+  tp.x+=mx*1.4;tp.y-=my;cp.lerp(tp,Math.min(1,dt*1.5));ct.lerp(tt,Math.min(1,dt*1.5));cam.position.copy(cp);cam.lookAt(ct);
+  const k=Math.min(1,dt*3);
+  towers.forEach((w,i)=>{const d=w.d;const ex=S3.excluded&&(d.day===4||d.day===5);
+    const hc=(ex?d.c-d.ac:d.c)*H,ht=(ex?d.t-d.at:d.t)*H;
+    const grow=Math.min(1,Math.max(0,T*1.2-i*.04));
+    w.c.scale.y+=(hc*grow-w.c.scale.y)*k;w.t.scale.y+=(ht*grow-w.t.scale.y)*k;
+    w.c.userData.cap.position.y=w.c.scale.y;w.t.userData.cap.position.y=w.t.scale.y;
+    if(w.beacon){const on=S3.mode==='srm'||S3.mode==='hero';w.beacon.intensity=(on&&!S3.excluded)?8+Math.sin(T*6)*6:0;
+      w.c.userData.ring.material.opacity=on?(S3.excluded?.15:.5+Math.sin(T*6)*.4):0;
+      const go=S3.excluded?.5:0;w.ghostC.material.opacity+=(go-w.ghostC.material.opacity)*k;w.ghostT.material.opacity+=(go-w.ghostT.material.opacity)*k;
+      w.t.material.emissive.set(S3.excluded?'#b493ff':(Math.sin(T*6)>0?'#ff5d6c':'#b493ff'))}
+  });
+  const pOn=S3.mode==='primary'||S3.mode==='trust'||S3.mode==='verdict';
+  rods.forEach(r=>{const t=pOn?r.rod.userData.len:.001;r.rod.scale.y+=(t-r.rod.scale.y)*Math.min(1,dt*(2+r.i*.4))});
+  const gOn=S3.mode==='guard'||S3.mode==='trust'||S3.mode==='verdict';
+  dials.forEach((d,i)=>{const tg=gOn?d.needle.userData.target+(reduce?0:Math.sin(T*7+i)*.015):Math.PI;d.needle.rotation.z+=(tg-d.needle.rotation.z)*Math.min(1,dt*2.2)});
+  const tOn=S3.mode==='tiers'||S3.mode==='trust'||S3.mode==='verdict';
+  tierCols.forEach(c=>{const s=c.x[S3.tierMode];const v=s.rel_lift*100;const h=tOn?Math.abs(v)*.32:.01;
+    c.m.scale.y+=(h-c.m.scale.y)*k;c.m.position.y=3+(v>=0?1:-1)*c.m.scale.y/2;c.m.material.emissive.set(v>=0?'#46e0a0':'#ff5d6c');
+    c.t.pos.y=v>=0?3+c.m.scale.y+.6:3-c.m.scale.y-.6;c.t.d.innerHTML=`Tier ${c.x.t} <b style="color:${v>=0?'#46e0a0':'#ff8a95'}">${v>0?'+':''}${v.toFixed(1)}%</b>`});
+  const lk=S3.look;lookBar.position.x=LX(lk-1);lookDot.position.set(LX(lk-1),ZY(Math.min(obfz(lk),12)),0);
+  S1.rotation.y=Math.sin(T*.15)*.05;
+  // tags
+  TAG.forEach(t=>{const vis=t.group===S3.mode||(t.group==='hero'&&S3.mode==='srm');V3.copy(t.pos).project(cam);
+    t.d.style.left=((V3.x+1)/2*innerWidth)+'px';t.d.style.top=((1-V3.y)/2*innerHeight)+'px';t.d.classList.toggle('show',vis&&V3.z<1&&!mob)});
+  R.render(scene,cam)}
+R.setAnimationLoop(frame);setInterval(()=>{if(performance.now()-last>200)frame()},120);
+}
+look();
+</script>
+</body>
+</html>
