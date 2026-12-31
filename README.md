@@ -1,5 +1,7 @@
 # ShipOrSkip: A/B Testing Engine + Pricing Experiment Case Study
 
+[![GO? with a sinking paper boat in a bowl as the O](images/cover-2027.jpg)](https://piku020505.github.io/shiporskip/)
+
 **Live:** [piku020505.github.io/shiporskip](https://piku020505.github.io/shiporskip/) walks through the readout gate by gate (the broken Android days, confidence-interval rods, guardrail dials, city tiers, peeking). The older interactive readout is at [/explorer.html](https://piku020505.github.io/shiporskip/explorer.html).
 
 A small, **tested** Python toolkit that analyses an online experiment the way a growth or data-science team at a product company would. It's applied end-to-end to a 515K-visitor pricing-page test for *Padho*, a fictional exam-prep subscription app.
